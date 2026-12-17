@@ -87,8 +87,9 @@ public_origin='https://panel.labcontroller.test'
 run_with_database --detach --name "$api_container" --publish 127.0.0.1::8080 \
   --env MONGODB_URI --env "PUBLIC_ORIGIN=$public_origin" "$image" >/dev/null
 base_url="http://$(docker port "$api_container" 8080/tcp)"
-curl --silent --show-error --fail --max-time 3 --retry 8 --retry-connrefused \
-  --retry-max-time 15 "$base_url/login" > "$work_dir/login.html"
+# Docker can publish the port before the API starts listening.
+curl --silent --show-error --fail --max-time 3 --retry 8 --retry-all-errors \
+  --retry-max-time 15 --output "$work_dir/login.html" "$base_url/login"
 asset="$(sed -n 's/.*src="\(\/assets\/[^"]*\.js\)".*/\1/p' "$work_dir/login.html")"
 test -n "$asset"
 curl --silent --show-error --fail --max-time 5 "$base_url$asset" >/dev/null
