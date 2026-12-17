@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 25
     services:
       mongodb:
-        image: mongo:8.0.21@sha256:02d91831f61a3194065e5e88e406f1ffe94b5b4d388f12d8f4444dfe2b1713c9
+        image: mongo:8.0.40@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
         ports:
           - 27017:27017
         options: >-
@@ -71,7 +71,7 @@ jobs:
     timeout-minutes: 15
     services:
       mongodb:
-        image: mongo:8.0.21@sha256:02d91831f61a3194065e5e88e406f1ffe94b5b4d388f12d8f4444dfe2b1713c9
+        image: mongo:8.0.40@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
         ports:
           - 27017:27017
         options: >-
