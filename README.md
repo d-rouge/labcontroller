@@ -16,35 +16,35 @@ The server checks access before invoking the route handler. The [OpenAPI contrac
 
 ## Configuration
 
-Use Go 1.27.5, Node.js 24.22.1, npm 11.19.1, and MongoDB 8.0 or later. The backend uses the official MongoDB Go driver v2 and supports standalone servers. Install frontend dependencies with `cd frontend && npm ci`.
+Use Go 1.27.5, Node.js 24.22.1, npm 11.19.1, and PostgreSQL 17. The backend uses pgx and supports standalone servers. TimescaleDB is not required for authentication. Install frontend dependencies with `cd frontend && npm ci`.
 
 | Variable | Value |
 | --- | --- |
 | `APP_MODE` | `development` or `production`. In development the server listens on loopback. |
 | `PUBLIC_ORIGIN` | Browser origin without a path or trailing slash. Production requires HTTPS. In development, HTTP is allowed on loopback. |
 | `LISTEN_ADDR` | Private API listen address. Defaults to `127.0.0.1:8080`. |
-| `MONGODB_URI` | MongoDB URI for the application role. Use `mongodb://127.0.0.1:27017` for local development. Production requires authentication and verified TLS. |
-| `MONGODB_DATABASE` | Application database, for example `labcontroller`. |
-| `MONGODB_MIGRATION_URI` | MongoDB URI for the migration role used by `make migrate`. |
-| `MONGODB_ACCOUNT_URI` | MongoDB URI for the administrator role used to create local accounts. |
+| `DATABASE_URL` | PostgreSQL URI for the application role. Production requires `sslmode=verify-full` and a trusted CA. |
+| `DATABASE_MIGRATION_URL` | PostgreSQL URI for the migration role used by `make migrate`. |
+| `DATABASE_ACCOUNT_URL` | PostgreSQL URI for the administrator role used to create local accounts. |
 | `LABCONTROLLER_USERNAME`, `LABCONTROLLER_PASSWORD` | Optional credentials for a single development account. Set both with `APP_MODE=development`. |
 | `SPA_DIR` | Path to the Vite build. Required in production. |
 | `SESSION_IDLE`, `SESSION_ABSOLUTE` | Idle and absolute session limits. Defaults are `30m` and `8h`. |
 
-Run `make migrate` with a separate role that can create and inspect indexes. The runtime role needs read access to accounts, read and write access to sessions, and permission to inspect the indexes.
+Run `make migrate` with a separate role that can create schema objects. The runtime role needs SELECT on `lab_accounts` and `lab_schema_migrations`, and SELECT, INSERT, UPDATE and DELETE on `lab_sessions`. The account role needs SELECT on `lab_schema_migrations` and INSERT on `lab_accounts`. Grant schema USAGE to both roles.
 
-Administrators can create MongoDB accounts with `cmd/account`. Usernames are case-insensitive, and passwords must contain at least 15 characters. MongoDB stores an Argon2id hash with a random salt. To revoke access, delete the account document from `local_accounts`. Sessions are bound to the account ID, so recreating the same username creates a separate identity. The server checks expiry on every request, and TTL indexes remove expired sessions. HTTPS session cookies use the `__Host-` prefix. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+Administrators can create local accounts with `cmd/account`. Usernames are case-insensitive, and passwords must contain at least 15 characters. PostgreSQL stores an Argon2id hash with a random salt. To revoke access, delete the account row from `lab_accounts`. Sessions are bound to the account ID, so recreating the same username creates a separate identity. The server checks expiry on every request, and a bounded background task removes expired sessions. HTTPS session cookies use the `__Host-` prefix. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
 Configure MFA at the trusted ingress before exposing the panel publicly. Serve the SPA and APIs on the same HTTPS origin and keep the Go listener private. The application limits login attempts per process. Configure ingress rate limiting when running multiple replicas.
 
+Existing MongoDB accounts and sessions are not imported automatically. Re-provision accounts in PostgreSQL and sign in again after switching.
+
 ## Local development
 
-Initialize the MongoDB indexes.
+Initialize the PostgreSQL schema. Provide the password through a suitable secret mechanism; the following is a local example.
 
 ```sh
-export MONGODB_URI='mongodb://127.0.0.1:27017'
-export MONGODB_DATABASE='labcontroller'
-APP_MODE=development MONGODB_MIGRATION_URI="$MONGODB_URI" make migrate
+export DATABASE_URL='postgres://app_user:<password>@127.0.0.1:5432/trading_app?sslmode=disable'
+APP_MODE=development DATABASE_MIGRATION_URL="$DATABASE_URL" make migrate
 ```
 
 For a single environment-configured account, choose a password between 15 and 128 characters. Enter it at the prompt in the terminal where you will start the backend.
@@ -57,16 +57,16 @@ printf '\n'
 export LABCONTROLLER_PASSWORD
 ```
 
-With these variables set, the server accepts only the configured account and keeps its Argon2id hash in memory. MongoDB stores the sessions. Sign in again after each restart.
+With these variables set, the server accepts only the configured account and keeps its Argon2id hash in memory. PostgreSQL stores the sessions. Sign in again after each restart.
 
-To use MongoDB accounts, start the server with both login variables unset. Create the first account with `(cd backend && APP_MODE=development MONGODB_ACCOUNT_URI="$MONGODB_URI" go run ./cmd/account create operator)`.
+To use database accounts, start the server with both login variables unset. Create the first account with `(cd backend && APP_MODE=development DATABASE_ACCOUNT_URL="$DATABASE_URL" go run ./cmd/account create operator)`.
 
 Start the two processes in separate terminals and open `http://127.0.0.1:5173/login`. Vite proxies `/api` to the Go server at `127.0.0.1:8080`.
 
 ```sh
 cd backend
 APP_MODE=development PUBLIC_ORIGIN=http://127.0.0.1:5173 \
-  MONGODB_URI=mongodb://127.0.0.1:27017 MONGODB_DATABASE=labcontroller go run ./cmd/api
+  DATABASE_URL="$DATABASE_URL" go run ./cmd/api
 ```
 
 ```sh
@@ -76,7 +76,7 @@ npm run dev
 
 ## Container image
 
-Run `make image` to build `labcontroller:local` for the local Docker engine. Run `make container-smoke` to build it and verify static assets, login, session checks, and logout against a disposable MongoDB container with authentication and TLS.
+Run `make image` to build `labcontroller:local` for the local Docker engine. Run `make container-smoke` to build it and verify static assets, login, session checks, and logout against a disposable PostgreSQL container with authentication and TLS.
 
 GitHub Actions builds and tests the image. Successful pushes to `main` produce the `labcontroller-linux-amd64` workflow artifact. Download and extract it, then load the image with `docker load -i labcontroller-linux-amd64.tar`. The archive contains an image tagged with the commit SHA.
 
@@ -84,16 +84,16 @@ Publishing a GitHub Release or pushing a version tag triggers the checks and pub
 
 New GitHub Container Registry packages are private by default. A package owner can change its visibility in the package settings to allow anonymous pulls. Until then, authenticate Docker to GHCR with an account that can read the package and a token with `read:packages` permission.
 
-The image runs as a non-root user and serves the SPA and API on port 8080. It defaults to `APP_MODE=production`. Pass `PUBLIC_ORIGIN`, `MONGODB_URI`, and `MONGODB_DATABASE` at runtime. Use a private Docker network shared with the trusted HTTPS ingress and give the MongoDB connection a trusted CA. Mount a private CA certificate read-only and reference its container path with `tlsCAFile` when needed.
+The image runs as a non-root user and serves the SPA and API on port 8080. It defaults to `APP_MODE=production`. Pass `PUBLIC_ORIGIN` and `DATABASE_URL` at runtime. Use a private Docker network shared with the trusted HTTPS ingress and give the PostgreSQL connection a trusted CA. Mount a private CA certificate read-only and reference its container path with `sslrootcert` when needed.
 
-Run migrations and account creation as one-off containers from the same image. Override the entrypoint with `/app/migrate` or `/app/account` and supply the matching MongoDB credentials. The account command accepts an interactive password or one line on standard input.
+Run migrations and account creation as one-off containers from the same image. Override the entrypoint with `/app/migrate` or `/app/account` and supply the matching PostgreSQL credentials. The account command accepts an interactive password or one line on standard input.
 
 ## Verification
 
 - `make generate` regenerates the Go and TypeScript API code and the route tree. `make check-generated` checks for edits or new files after regeneration.
 - `make check` runs linting, type checking, unit tests, and the Vite build.
-- Set `TEST_MONGODB_URI` to a test MongoDB instance, then run `make integration` and `make race`. The tests create isolated databases, apply index migrations, and remove the databases when finished.
-- With the same test URI, install Chromium Headless Shell with `cd frontend && npx playwright install --only-shell chromium` and run `make browser` from the repository root. This builds Go with `CGO_ENABLED=0`, serves Vite's production build on the same origin, and provisions disposable accounts. Port 8080 must be free.
+- Set `TEST_POSTGRES_URI` to a disposable PostgreSQL database, then run `make integration` and `make race`. The tests create isolated schemas, apply schema migrations, and remove the schemas when finished.
+- With the same test URI, install Chromium Headless Shell with `cd frontend && npx playwright install --only-shell chromium` and run `make browser` from the repository root. This builds Go with `CGO_ENABLED=0`, serves Vite's production build on the same origin, and provisions disposable accounts. Port 8080 must be free; set `LABCONTROLLER_BROWSER_PORT` to use another port.
 - `make security` runs govulncheck, the npm audit, and secret scanning across Git history. `make fuzz` fuzzes login request parsing.
 
 Keep credentials in environment configuration or files ignored by Git. Run `git config core.hooksPath .githooks` after cloning to enable the repository's pre-commit and pre-push secret scans. Run `make check-staged-secrets` to scan staged changes manually. The scans redact findings and reject tracked files that match Git's ignore rules.

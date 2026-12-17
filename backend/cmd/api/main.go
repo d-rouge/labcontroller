@@ -33,20 +33,14 @@ func run(ctx context.Context, log *slog.Logger) error {
 	}
 	startup, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	client, err := store.Connect(startup, cfg.mongoURI, cfg.mode == "production")
+	client, err := store.Connect(startup, cfg.postgresURI, cfg.mode == "production")
 	if err != nil {
 		return err
 	}
-	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if err := store.Close(closeCtx, client); err != nil {
-			log.Warn("MongoDB shutdown failed")
-		}
-	}()
-	repository := store.New(client.Database(cfg.mongoDatabase))
+	defer client.Close()
+	repository := client
 	if err := repository.CheckSchema(startup); err != nil {
-		return errors.New("MongoDB authentication indexes unavailable; run make migrate")
+		return errors.New("PostgreSQL authentication schema unavailable; run make migrate")
 	}
 	service, err := auth.NewService(repository, cfg.idle, cfg.absolute, cfg.environment)
 	if err != nil {
@@ -72,6 +66,27 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if err != nil {
 		return errors.New("listen on API address")
 	}
+	cleanupCtx, stopCleanup := context.WithCancel(ctx)
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-cleanupCtx.Done():
+				return
+			case <-ticker.C:
+				operation, cancel := context.WithTimeout(cleanupCtx, 3*time.Second)
+				_, err := repository.CleanupExpired(operation, 1000)
+				cancel()
+				if err != nil && cleanupCtx.Err() == nil {
+					log.Error("expired session cleanup failed")
+				}
+			}
+		}
+	}()
+	defer func() { stopCleanup(); <-cleanupDone }()
 	log.Info("API listening", "address", listener.Addr().String(), "environmentLogin", cfg.environment != nil)
 	return serve(ctx, srv, listener)
 }

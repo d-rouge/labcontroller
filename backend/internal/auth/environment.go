@@ -2,7 +2,6 @@ package auth
 
 import (
 	"github.com/d-rouge/labcontroller/internal/store"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type EnvironmentAccount struct {
@@ -15,6 +14,9 @@ func NewEnvironmentAccount(username string, password []byte) (*EnvironmentAccoun
 	if err != nil {
 		return nil, err
 	}
-	account.ID = bson.NewObjectID()
+	account.ID, err = store.NewAccountID()
+	if err != nil {
+		return nil, err
+	}
 	return &EnvironmentAccount{account: account}, nil
 }

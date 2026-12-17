@@ -12,7 +12,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("MongoDB migration failed", "error", err.Error())
+		slog.Error("PostgreSQL migration failed", "error", err.Error())
 		os.Exit(1)
 	}
 }
@@ -22,13 +22,9 @@ func run() (err error) {
 	if mode != "development" && mode != "production" {
 		return errors.New("APP_MODE must be development or production")
 	}
-	name := os.Getenv("MONGODB_DATABASE")
-	if !store.ValidDatabaseName(name) {
-		return errors.New("an application MONGODB_DATABASE is required")
-	}
-	uri := os.Getenv("MONGODB_MIGRATION_URI")
+	uri := os.Getenv("DATABASE_MIGRATION_URL")
 	if uri == "" {
-		return errors.New("MONGODB_MIGRATION_URI is required")
+		return errors.New("DATABASE_MIGRATION_URL is required")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -36,14 +32,10 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		err = errors.Join(err, store.Close(shutdown, client))
-	}()
-	repository := store.New(client.Database(name))
+	defer client.Close()
+	repository := client
 	if err := repository.Migrate(ctx); err != nil {
-		return errors.New("create MongoDB authentication indexes")
+		return errors.New("migrate PostgreSQL authentication schema")
 	}
 	return repository.CheckSchema(ctx)
 }

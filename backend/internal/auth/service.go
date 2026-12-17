@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/d-rouge/labcontroller/internal/store"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 var (
@@ -63,7 +62,7 @@ func (s *Service) Login(ctx context.Context, username, password, previousSession
 		return "", "", fmt.Errorf("find local account: %w", err)
 	}
 	hash := s.dummy
-	known := err == nil && !account.ID.IsZero() && validHash(account.Password)
+	known := err == nil && account.ID != "" && validHash(account.Password)
 	if known {
 		hash = account.Password
 	}
@@ -123,7 +122,7 @@ func (s *Service) accountByUsername(ctx context.Context, username string) (store
 	return s.environment.account, nil
 }
 
-func (s *Service) accountUsername(ctx context.Context, id bson.ObjectID) (string, error) {
+func (s *Service) accountUsername(ctx context.Context, id string) (string, error) {
 	if s.environment == nil {
 		return s.store.AccountUsername(ctx, id)
 	}

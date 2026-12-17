@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -20,8 +21,8 @@ import (
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/contract"
 	"github.com/d-rouge/labcontroller/internal/store"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const testOrigin = "http://127.0.0.1:8080"
@@ -29,29 +30,55 @@ const fixturePassword = "integration-fixture-password"
 
 type harness struct {
 	handler http.Handler
-	db      *mongo.Database
+	db      *pgxpool.Pool
+	repo    *store.Store
 }
 
 func setup(t *testing.T) harness {
 	t.Helper()
-	uri := os.Getenv("TEST_MONGODB_URI")
+	uri := os.Getenv("TEST_POSTGRES_URI")
 	if uri == "" {
-		t.Fatal("TEST_MONGODB_URI must point to a MongoDB instance for integration tests")
+		t.Fatal("TEST_POSTGRES_URI must point to a PostgreSQL test database")
 	}
 	ctx := t.Context()
-	client, err := store.Connect(ctx, uri, false)
+	admin, err := pgxpool.New(ctx, uri)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db := client.Database("labcontroller_test_" + strings.ToLower(rand.Text()))
+	if err = admin.Ping(ctx); err != nil {
+		admin.Close()
+		t.Fatal(err)
+	}
+	schema := "labtest_" + strings.ToLower(rand.Text())
+	if _, err = admin.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
+		admin.Close()
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := errors.Join(db.Drop(ctx), store.Close(ctx, client)); err != nil {
-			t.Errorf("remove integration database: %v", err)
+		if _, err := admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
+			t.Errorf("remove integration schema: %v", err)
 		}
+		admin.Close()
 	})
-	repository := store.New(db)
+	u, err := url.Parse(uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	repository, err := store.Connect(ctx, u.String(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(repository.Close)
+	db, err := pgxpool.New(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
 	if err := repository.CheckSchema(ctx); err == nil {
 		t.Fatal("an empty database unexpectedly passed the authentication schema check")
 	}
@@ -72,7 +99,7 @@ func setup(t *testing.T) harness {
 	if err := auth.CreateAccount(ctx, repository, "OPERATOR", []byte(fixturePassword)); !errors.Is(err, store.ErrAccountExists) {
 		t.Fatalf("duplicate username: %v", err)
 	}
-	return harness{handler: newAuthHandler(t, repository, nil), db: db}
+	return harness{handler: newAuthHandler(t, repository, nil), db: db, repo: repository}
 }
 
 func newAuthHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount) http.Handler {
@@ -96,7 +123,7 @@ func newAuthHandler(t *testing.T, repository *store.Store, environment *auth.Env
 func TestEnvironmentLogin(t *testing.T) {
 	h := setup(t)
 	databaseCookie := h.login(t, "operator")
-	repository := store.New(h.db)
+	repository := h.repo
 	configured, err := auth.NewEnvironmentAccount("EnvOperator", []byte(fixturePassword))
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +135,8 @@ func TestEnvironmentLogin(t *testing.T) {
 
 	cookie := h.login(t, "ENVOPERATOR")
 	h.session(t, cookie)
-	if count, err := h.db.Collection(store.Accounts).CountDocuments(t.Context(), bson.M{"username": "envoperator"}); err != nil || count != 0 {
+	var count int
+	if err := h.db.QueryRow(t.Context(), `SELECT count(*) FROM lab_accounts WHERE username=$1`, "envoperator").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("environment account was persisted: count=%d, error=%v", count, err)
 	}
 
@@ -278,39 +306,32 @@ func TestSessionRotationRevocationAndExpiry(t *testing.T) {
 		t.Fatal("session survived identity change")
 	}
 	assertProblem(t, h.call("GET", "/api/auth/session", "", operator), 401, "session_required")
-	accounts := h.db.Collection(store.Accounts)
-	if _, err := accounts.DeleteOne(t.Context(), bson.M{"username": "analyst"}); err != nil {
+	if _, err := h.db.Exec(t.Context(), `DELETE FROM lab_accounts WHERE username=$1`, "analyst"); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.CreateAccount(t.Context(), store.New(h.db), "analyst", []byte(fixturePassword)); err != nil {
+	if err := auth.CreateAccount(t.Context(), h.repo, "analyst", []byte(fixturePassword)); err != nil {
 		t.Fatal(err)
 	}
 	// Re-enrollment before the next request must not revive the old session.
 	assertProblem(t, h.call("GET", "/api/auth/session", "", analyst), 401, "session_required")
 
 	cookie := h.login(t, "operator")
-	sessions := h.db.Collection(store.Sessions)
+	sessions := h.db
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	deadline := now.Add(30 * time.Second)
-	if _, err := sessions.UpdateMany(t.Context(), bson.M{}, bson.M{"$set": bson.M{
-		"absoluteExpiresAt": deadline,
-	}}); err != nil {
+	if _, err := sessions.Exec(t.Context(), `UPDATE lab_sessions SET absolute_expires_at=$1`, deadline); err != nil {
 		t.Fatal(err)
 	}
 	if expiry := h.session(t, cookie).ExpiresAt; !expiry.Equal(deadline) {
 		t.Fatalf("idle refresh exceeded absolute expiry: %v, want %v", expiry, deadline)
 	}
-	if _, err := sessions.UpdateMany(t.Context(), bson.M{}, bson.M{"$set": bson.M{
-		"absoluteExpiresAt": now.Add(-time.Second),
-	}}); err != nil {
+	if _, err := sessions.Exec(t.Context(), `UPDATE lab_sessions SET absolute_expires_at=$1`, now.Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	assertProblem(t, h.call("GET", "/api/auth/session", "", cookie), 401, "session_required")
 
 	cookie = h.login(t, "operator")
-	if _, err := sessions.UpdateMany(t.Context(), bson.M{}, bson.M{"$set": bson.M{
-		"idleExpiresAt": now.Add(-time.Second),
-	}}); err != nil {
+	if _, err := sessions.Exec(t.Context(), `UPDATE lab_sessions SET idle_expires_at=$1`, now.Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	assertProblem(t, h.call("GET", "/api/auth/session", "", cookie), 401, "session_required")

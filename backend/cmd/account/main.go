@@ -30,10 +30,6 @@ func run(args []string) (err error) {
 	if mode != "development" && mode != "production" {
 		return errors.New("APP_MODE must be development or production")
 	}
-	name := os.Getenv("MONGODB_DATABASE")
-	if !store.ValidDatabaseName(name) {
-		return errors.New("an application MONGODB_DATABASE is required")
-	}
 	password, err := readPassword()
 	if err != nil {
 		return err
@@ -42,18 +38,14 @@ func run(args []string) (err error) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	client, err := store.Connect(ctx, os.Getenv("MONGODB_ACCOUNT_URI"), mode == "production")
+	client, err := store.Connect(ctx, os.Getenv("DATABASE_ACCOUNT_URL"), mode == "production")
 	if err != nil {
 		return err
 	}
-	defer func() {
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		err = errors.Join(err, store.Close(shutdown, client))
-	}()
-	repo := store.New(client.Database(name))
+	defer client.Close()
+	repo := client
 	if err := repo.CheckSchema(ctx); err != nil {
-		return errors.New("MongoDB authentication indexes unavailable; run make migrate")
+		return errors.New("PostgreSQL authentication schema unavailable; run make migrate")
 	}
 	if err := auth.CreateAccount(ctx, repo, args[1], password); err != nil {
 		return err

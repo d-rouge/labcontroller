@@ -1,14 +1,16 @@
 #!/bin/sh
 set -eu
 
-: "${TEST_MONGODB_URI:?Set TEST_MONGODB_URI to the MongoDB instance for browser tests}"
+: "${TEST_POSTGRES_URI:?Set TEST_POSTGRES_URI to the PostgreSQL instance for browser tests}"
 
 cd "$(dirname "$0")/.."
 run_dir="$(mktemp -d)"
-export TEST_MONGODB_DATABASE="labcontroller_browser_$$_$(date +%s)"
+export TEST_POSTGRES_SCHEMA="labcontroller_browser_$$_$(date +%s)"
 BROWSER_TEST_PASSWORD="$(openssl rand -hex 24)"
 export BROWSER_TEST_PASSWORD
 api_pid=
+browser_port="${LABCONTROLLER_BROWSER_PORT:-8080}"
+export LABCONTROLLER_BROWSER_PORT="$browser_port"
 
 cleanup() {
   result=$?
@@ -35,6 +37,10 @@ trap 'exit 143' TERM
   CGO_ENABLED=0 go build -o "$run_dir/api" ./cmd/api &&
   CGO_ENABLED=0 go build -o "$run_dir/testdb" ./cmd/testdb)
 "$run_dir/testdb" seed
+case "$TEST_POSTGRES_URI" in
+  *\?*) browser_database_url="$TEST_POSTGRES_URI&search_path=$TEST_POSTGRES_SCHEMA" ;;
+  *) browser_database_url="$TEST_POSTGRES_URI?search_path=$TEST_POSTGRES_SCHEMA" ;;
+esac
 
 wait_for() {
   process="$1"
@@ -48,10 +54,10 @@ wait_for() {
   return 1
 }
 
-APP_MODE=development LISTEN_ADDR=127.0.0.1:8080 PUBLIC_ORIGIN=http://127.0.0.1:8080 \
-  MONGODB_URI="$TEST_MONGODB_URI" MONGODB_DATABASE="$TEST_MONGODB_DATABASE" SPA_DIR="$PWD/frontend/dist" \
+APP_MODE=development LISTEN_ADDR="127.0.0.1:$browser_port" PUBLIC_ORIGIN="http://127.0.0.1:$browser_port" \
+  DATABASE_URL="$browser_database_url" SPA_DIR="$PWD/frontend/dist" \
   SESSION_IDLE=2m SESSION_ABSOLUTE=30m "$run_dir/api" >"$run_dir/api.log" 2>&1 &
 api_pid=$!
-wait_for "$api_pid" http://127.0.0.1:8080/login
+wait_for "$api_pid" "http://127.0.0.1:$browser_port/login"
 
 (cd frontend && BROWSER_TEST_DB="$run_dir/testdb" npm run e2e)

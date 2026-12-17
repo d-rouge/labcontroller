@@ -8,21 +8,19 @@ import (
 	"time"
 
 	"github.com/d-rouge/labcontroller/internal/auth"
-	"github.com/d-rouge/labcontroller/internal/store"
 )
 
 type config struct {
-	mode, listen, origin, mongoURI, mongoDatabase, spaDir string
-	idle, absolute                                        time.Duration
-	environment                                           *auth.EnvironmentAccount
+	mode, listen, origin, postgresURI, spaDir string
+	idle, absolute                            time.Duration
+	environment                               *auth.EnvironmentAccount
 }
 
 func loadConfig() (config, error) {
 	cfg := config{
 		mode: os.Getenv("APP_MODE"), listen: os.Getenv("LISTEN_ADDR"),
-		origin: os.Getenv("PUBLIC_ORIGIN"), mongoURI: os.Getenv("MONGODB_URI"),
-		mongoDatabase: os.Getenv("MONGODB_DATABASE"),
-		spaDir:        os.Getenv("SPA_DIR"),
+		origin: os.Getenv("PUBLIC_ORIGIN"), postgresURI: os.Getenv("DATABASE_URL"),
+		spaDir: os.Getenv("SPA_DIR"),
 	}
 	if cfg.mode != "development" && cfg.mode != "production" {
 		return cfg, errors.New("APP_MODE must be development or production")
@@ -41,8 +39,8 @@ func loadConfig() (config, error) {
 	if !allowedScheme {
 		return cfg, errors.New("PUBLIC_ORIGIN must use HTTPS or loopback HTTP in development")
 	}
-	if cfg.mongoURI == "" || !store.ValidDatabaseName(cfg.mongoDatabase) {
-		return cfg, errors.New("MONGODB_URI and a valid application MONGODB_DATABASE are required")
+	if cfg.postgresURI == "" {
+		return cfg, errors.New("DATABASE_URL is required")
 	}
 	if cfg.mode == "production" && cfg.spaDir == "" {
 		return cfg, errors.New("production requires SPA_DIR")

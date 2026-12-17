@@ -38,15 +38,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
-      mongodb:
-        image: mongo:8.0.40@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
+      postgres:
+        image: timescale/timescaledb-ha:pg17@sha256:0f5a2d0c410414491308858bf32eac11eb5d19a0aa2ef55d6cd6f0d486648b4f
+        env:
+          POSTGRES_USER: app_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: trading_app
         ports:
-          - 27017:27017
+          - 5432:5432
         options: >-
-          --health-cmd "mongosh --quiet --eval 'quit(db.adminCommand({ping: 1}).ok ? 0 : 1)'"
-          --health-interval 2s --health-timeout 3s --health-retries 15
+          --health-cmd "pg_isready -U app_user -d trading_app"
+          --health-interval 2s --health-timeout 3s --health-retries 30
     env:
-      TEST_MONGODB_URI: mongodb://127.0.0.1:27017
+      TEST_POSTGRES_URI: postgres://app_user:ci_password@127.0.0.1:5432/trading_app?sslmode=disable
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -72,15 +76,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
-      mongodb:
-        image: mongo:8.0.40@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
+      postgres:
+        image: timescale/timescaledb-ha:pg17@sha256:0f5a2d0c410414491308858bf32eac11eb5d19a0aa2ef55d6cd6f0d486648b4f
+        env:
+          POSTGRES_USER: app_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: trading_app
         ports:
-          - 27017:27017
+          - 5432:5432
         options: >-
-          --health-cmd "mongosh --quiet --eval 'quit(db.adminCommand({ping: 1}).ok ? 0 : 1)'"
-          --health-interval 2s --health-timeout 3s --health-retries 15
+          --health-cmd "pg_isready -U app_user -d trading_app"
+          --health-interval 2s --health-timeout 3s --health-retries 30
     env:
-      TEST_MONGODB_URI: mongodb://127.0.0.1:27017
+      TEST_POSTGRES_URI: postgres://app_user:ci_password@127.0.0.1:5432/trading_app?sslmode=disable
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
