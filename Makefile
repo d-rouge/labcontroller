@@ -1,4 +1,5 @@
 SHELL := /bin/sh
+IMAGE ?= labcontroller:local
 
 OAPI := github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
 GOLANGCI := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
@@ -6,7 +7,7 @@ GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 GITLEAKS := github.com/zricethezav/gitleaks/v8@v8.30.1
 GENERATED := backend/internal/contract frontend/src/api/generated frontend/src/routeTree.gen.ts
 
-.PHONY: generate check-generated check static integration race browser security fuzz migrate check-secret-files check-staged-secrets check-history-secrets
+.PHONY: generate check-generated check static integration race browser image container-smoke security fuzz migrate check-secret-files check-staged-secrets check-history-secrets
 
 generate:
 	cd backend && go run $(OAPI) --config oapi-codegen.yaml ../api/openapi.yaml
@@ -36,6 +37,12 @@ race:
 
 browser:
 	./scripts/browser-test.sh
+
+image:
+	docker build --tag "$(IMAGE)" .
+
+container-smoke: image
+	./scripts/container-smoke.sh "$(IMAGE)"
 
 check-secret-files:
 	@ignored=$$(git ls-files -ci --exclude-standard) || exit 1; \

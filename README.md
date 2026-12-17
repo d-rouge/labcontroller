@@ -74,6 +74,16 @@ cd frontend
 npm run dev
 ```
 
+## Container image
+
+Run `make image` to build `labcontroller:local` for the local Docker engine. Run `make container-smoke` to build it and verify static assets, login, session checks, and logout against a disposable MongoDB container with authentication and TLS.
+
+GitHub Actions builds and tests the image. Successful pushes to `main` produce the `labcontroller-linux-amd64` workflow artifact. Download and extract it, then load the image with `docker load -i labcontroller-linux-amd64.tar`. The archive contains an image tagged with the commit SHA.
+
+The image runs as a non-root user and serves the SPA and API on port 8080. It defaults to `APP_MODE=production`. Pass `PUBLIC_ORIGIN`, `MONGODB_URI`, and `MONGODB_DATABASE` at runtime. Use a private Docker network shared with the trusted HTTPS ingress and give the MongoDB connection a trusted CA. Mount a private CA certificate read-only and reference its container path with `tlsCAFile` when needed.
+
+Run migrations and account creation as one-off containers from the same image. Override the entrypoint with `/app/migrate` or `/app/account` and supply the matching MongoDB credentials. The account command accepts an interactive password or one line on standard input.
+
 ## Verification
 
 - `make generate` regenerates the Go and TypeScript API code and the route tree. `make check-generated` checks for edits or new files after regeneration.
