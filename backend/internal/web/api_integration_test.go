@@ -1,0 +1,341 @@
+//go:build integration
+
+package web
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/d-rouge/labcontroller/internal/auth"
+	"github.com/d-rouge/labcontroller/internal/contract"
+	"github.com/d-rouge/labcontroller/internal/store"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+)
+
+const testOrigin = "http://127.0.0.1:8080"
+const fixturePassword = "integration-fixture-password"
+
+type harness struct {
+	handler http.Handler
+	db      *mongo.Database
+}
+
+func setup(t *testing.T) harness {
+	t.Helper()
+	uri := os.Getenv("TEST_MONGODB_URI")
+	if uri == "" {
+		t.Fatal("TEST_MONGODB_URI must point to a MongoDB instance for integration tests")
+	}
+	ctx := t.Context()
+	client, err := store.Connect(ctx, uri, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := client.Database("labcontroller_test_" + strings.ToLower(rand.Text()))
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := errors.Join(db.Drop(ctx), store.Close(ctx, client)); err != nil {
+			t.Errorf("remove integration database: %v", err)
+		}
+	})
+	repository := store.New(db)
+	if err := repository.CheckSchema(ctx); err == nil {
+		t.Fatal("an empty database unexpectedly passed the authentication schema check")
+	}
+	for range 2 {
+		if err := repository.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repository.CheckSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, username := range []string{"operator", "analyst"} {
+		if err := auth.CreateAccount(ctx, repository, username, []byte(fixturePassword)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := auth.CreateAccount(ctx, repository, "OPERATOR", []byte(fixturePassword)); !errors.Is(err, store.ErrAccountExists) {
+		t.Fatalf("duplicate username: %v", err)
+	}
+	return harness{handler: newAuthHandler(t, repository, nil), db: db}
+}
+
+func newAuthHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount) http.Handler {
+	t.Helper()
+	ctx := t.Context()
+	service, err := auth.NewService(repository, time.Minute, time.Hour, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, err := NewAPI(ctx, service, slog.New(slog.NewTextHandler(io.Discard, nil)), testOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := Site(api, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return handler
+}
+
+func TestEnvironmentLogin(t *testing.T) {
+	h := setup(t)
+	databaseCookie := h.login(t, "operator")
+	repository := store.New(h.db)
+	configured, err := auth.NewEnvironmentAccount("EnvOperator", []byte(fixturePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.handler = newAuthHandler(t, repository, configured)
+	assertProblem(t, h.credentials(t, "operator", fixturePassword), 401, "invalid_credentials")
+	assertProblem(t, h.credentials(t, "envoperator", "incorrect"), 401, "invalid_credentials")
+	assertProblem(t, h.call("GET", "/api/auth/session", "", databaseCookie), 401, "session_required")
+
+	cookie := h.login(t, "ENVOPERATOR")
+	h.session(t, cookie)
+	if count, err := h.db.Collection(store.Accounts).CountDocuments(t.Context(), bson.M{"username": "envoperator"}); err != nil || count != 0 {
+		t.Fatalf("environment account was persisted: count=%d, error=%v", count, err)
+	}
+
+	restarted, err := auth.NewEnvironmentAccount("EnvOperator", []byte(fixturePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.handler = newAuthHandler(t, repository, restarted)
+	assertProblem(t, h.call("GET", "/api/auth/session", "", cookie), 401, "session_required")
+	h.session(t, h.login(t, "envoperator"))
+}
+
+func (h harness) call(method, target, origin string, cookies ...*http.Cookie) *http.Response {
+	req := httptest.NewRequest(method, target, nil)
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, req)
+	return rec.Result()
+}
+
+func (h harness) postLogin(origin, mediaType, body string, cookies ...*http.Cookie) *http.Response {
+	req := httptest.NewRequest(http.MethodPost, loginPath, strings.NewReader(body))
+	req.ContentLength = -1
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", mediaType)
+	for _, cookie := range cookies {
+		req.AddCookie(cookie)
+	}
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, req)
+	return rec.Result()
+}
+
+func (h harness) credentials(t *testing.T, username, password string, cookies ...*http.Cookie) *http.Response {
+	t.Helper()
+	payload, err := json.Marshal(contract.LoginCredentials{Username: username, Password: &password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h.postLogin(testOrigin, "application/json", string(payload), cookies...)
+}
+
+func (h harness) login(t *testing.T, username string, cookies ...*http.Cookie) *http.Cookie {
+	t.Helper()
+	response := h.credentials(t, username, fixturePassword, cookies...)
+	defer func() { _ = response.Body.Close() }()
+	issued := response.Cookies()
+	if response.StatusCode != 204 || len(issued) != 1 {
+		t.Fatalf("expected login to set a session cookie, got %d", response.StatusCode)
+	}
+	if cookie := issued[0]; !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" ||
+		response.Header.Get("Cache-Control") != "no-store" {
+		t.Fatal("unsafe login response settings")
+	}
+	return issued[0]
+}
+
+func (h harness) session(t *testing.T, cookie *http.Cookie) contract.Session {
+	t.Helper()
+	response := h.call("GET", "/api/auth/session", "", cookie)
+	defer func() { _ = response.Body.Close() }()
+	var session contract.Session
+	if response.StatusCode != 200 || json.NewDecoder(response.Body).Decode(&session) != nil ||
+		session.Scope == "" || time.Until(session.ExpiresAt) <= 0 || response.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("invalid session response %d", response.StatusCode)
+	}
+	return session
+}
+
+func assertProblem(t *testing.T, response *http.Response, status int, code string) {
+	t.Helper()
+	defer func() { _ = response.Body.Close() }()
+	var body contract.Problem
+	if response.StatusCode != status || response.Header.Get("Content-Type") != "application/problem+json" ||
+		json.NewDecoder(response.Body).Decode(&body) != nil || body.Code != code || body.Status != status ||
+		body.RequestId == "" || body.RequestId != response.Header.Get("X-Request-ID") ||
+		response.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("expected %d / %s, got %d / %+v", status, code, response.StatusCode, body)
+	}
+}
+
+func TestDefaultDenyAndValidation(t *testing.T) {
+	h := setup(t)
+	assertProblem(t, h.call("GET", "/api/auth/session", ""), 401, "session_required")
+	assertProblem(t, h.call("POST", "/api/auth/logout", testOrigin), 401, "session_required")
+	assertProblem(t, h.call("GET", "/api/unknown", ""), 401, "session_required")
+	assertProblem(t, h.call("GET", "/api/auth/login/callback", ""), 401, "session_required")
+	assertProblem(t, h.call("GET", loginPath, ""), 401, "session_required")
+	assertProblem(t, h.postLogin("null", "application/json", "{}"), 403, "untrusted_origin")
+	assertProblem(t, h.postLogin(testOrigin, "text/plain", "{}"), 415, "unsupported_media_type")
+	assertProblem(t, h.postLogin(testOrigin, "application/json", strings.Repeat("x", maxLoginBodySize+1)), 413, "body_too_large")
+	for _, body := range []string{
+		`{}`,
+		`{"username":"a","password":"one"}`,
+		`{"username":"operator","password":""}`,
+		`{"username":"operator","password":42}`,
+		`{"username":"operator","password":"one"} {}`,
+		`{"username":"operator","password":"one","password":"two"}`,
+		`{"username":"operator","password":"one","Password":"two"}`,
+		`{"username":"operator","password":"one","role":"admin"}`,
+	} {
+		assertProblem(t, h.postLogin(testOrigin, "application/json", body), 400, "invalid_request")
+	}
+	cookie := h.login(t, "OPERATOR")
+	assertProblem(t, h.call("GET", "/api/unknown", "", cookie), 404, "api_not_found")
+	assertProblem(t, h.call("GET", "/api/auth/logout", "", cookie), 405, "method_not_allowed")
+	assertProblem(t, h.call("POST", "/api/auth/logout", "https://cross-origin.example", cookie), 403, "untrusted_origin")
+	h.session(t, cookie)
+}
+
+func TestInvalidCredentials(t *testing.T) {
+	h := setup(t)
+	incorrect, correct := "incorrect", fixturePassword
+	for _, credentials := range []contract.LoginCredentials{
+		{Username: "operator", Password: &incorrect},
+		{Username: "outsider", Password: &correct},
+	} {
+		response := h.credentials(t, credentials.Username, *credentials.Password)
+		if len(response.Cookies()) != 0 {
+			t.Fatal("invalid credentials issued a session cookie")
+		}
+		assertProblem(t, response, 401, "invalid_credentials")
+	}
+}
+
+func TestConcurrentLogoutRevokesSession(t *testing.T) {
+	h := setup(t)
+	cookie := h.login(t, "operator")
+	var group sync.WaitGroup
+	results := make(chan int, 2)
+	for range 2 {
+		group.Go(func() {
+			response := h.call("POST", "/api/auth/logout", testOrigin, cookie)
+			defer func() { _ = response.Body.Close() }()
+			results <- response.StatusCode
+		})
+	}
+	group.Wait()
+	close(results)
+	count := 0
+	for status := range results {
+		switch status {
+		case http.StatusNoContent:
+			count++
+		case http.StatusUnauthorized:
+		default:
+			t.Fatalf("unexpected concurrent logout status %d", status)
+		}
+	}
+	if count == 0 {
+		t.Fatal("neither logout revoked the session")
+	}
+	assertProblem(t, h.call("GET", "/api/auth/session", "", cookie), 401, "session_required")
+}
+
+func TestSessionRotationRevocationAndExpiry(t *testing.T) {
+	h := setup(t)
+	operator := h.login(t, "operator")
+	operatorScope := h.session(t, operator).Scope
+	analyst := h.login(t, "analyst", operator)
+	if analyst.Value == operator.Value || h.session(t, analyst).Scope == operatorScope {
+		t.Fatal("session survived identity change")
+	}
+	assertProblem(t, h.call("GET", "/api/auth/session", "", operator), 401, "session_required")
+	accounts := h.db.Collection(store.Accounts)
+	if _, err := accounts.DeleteOne(t.Context(), bson.M{"username": "analyst"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.CreateAccount(t.Context(), store.New(h.db), "analyst", []byte(fixturePassword)); err != nil {
+		t.Fatal(err)
+	}
+	// Re-enrollment before the next request must not revive the old session.
+	assertProblem(t, h.call("GET", "/api/auth/session", "", analyst), 401, "session_required")
+
+	cookie := h.login(t, "operator")
+	sessions := h.db.Collection(store.Sessions)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	deadline := now.Add(30 * time.Second)
+	if _, err := sessions.UpdateMany(t.Context(), bson.M{}, bson.M{"$set": bson.M{
+		"absoluteExpiresAt": deadline,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if expiry := h.session(t, cookie).ExpiresAt; !expiry.Equal(deadline) {
+		t.Fatalf("idle refresh exceeded absolute expiry: %v, want %v", expiry, deadline)
+	}
+	if _, err := sessions.UpdateMany(t.Context(), bson.M{}, bson.M{"$set": bson.M{
+		"absoluteExpiresAt": now.Add(-time.Second),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	assertProblem(t, h.call("GET", "/api/auth/session", "", cookie), 401, "session_required")
+
+	cookie = h.login(t, "operator")
+	if _, err := sessions.UpdateMany(t.Context(), bson.M{}, bson.M{"$set": bson.M{
+		"idleExpiresAt": now.Add(-time.Second),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	assertProblem(t, h.call("GET", "/api/auth/session", "", cookie), 401, "session_required")
+
+	cookie = h.login(t, "operator")
+	logout := h.call("POST", "/api/auth/logout", testOrigin, cookie)
+	defer func() { _ = logout.Body.Close() }()
+	if logout.StatusCode != 204 || len(logout.Cookies()) != 1 || logout.Cookies()[0].MaxAge != -1 {
+		t.Fatalf("invalid logout response %d", logout.StatusCode)
+	}
+	assertProblem(t, h.call("GET", "/api/auth/session", "", cookie), 401, "session_required")
+}
+
+func TestPublicLoginRateLimit(t *testing.T) {
+	h := setup(t)
+	for range 40 {
+		response := h.postLogin(testOrigin, "application/json", "{}")
+		if response.StatusCode == 429 {
+			assertProblem(t, response, 429, "rate_limited")
+			return
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusBadRequest {
+			t.Fatalf("unexpected login status %d", response.StatusCode)
+		}
+	}
+	t.Fatal("login attempts were never rate limited")
+}

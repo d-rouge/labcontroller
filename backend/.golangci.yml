@@ -1,0 +1,23 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - depguard
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    depguard:
+      rules:
+        safe-go:
+          deny:
+            - pkg: unsafe$
+              desc: First-party code must use safe Go.
+            - pkg: C$
+              desc: First-party code must build without cgo.
+            - pkg: plugin$
+              desc: First-party code cannot use native plugins.
+  exclusions:
+    generated: strict

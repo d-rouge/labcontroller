@@ -1,0 +1,120 @@
+openapi: 3.0.3
+info:
+  title: LabController API
+  version: 0.1.0
+  description: |
+    All operations require a valid session and an active local account by default.
+    The public operation is password sign-in.
+    Every response under /api uses Cache-Control no-store.
+security:
+  - sessionCookie: []
+paths:
+  /api/auth/login:
+    post:
+      operationId: login
+      summary: Sign in with a local account
+      description: Requires the configured browser origin. Accepts at most 4 KiB of JSON and rotates the session cookie on success.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginCredentials'}
+      responses:
+        '204':
+          description: Login succeeded. The response sets an HttpOnly session cookie.
+          headers:
+            Set-Cookie: {schema: {type: string}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/auth/session:
+    get:
+      operationId: getSession
+      summary: Verify the local account and refresh the idle deadline of the current session
+      responses:
+        '200':
+          description: Active session.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the current session and expire its cookie
+      description: Requires the configured browser origin.
+      responses:
+        '204':
+          description: Session revoked. The response has no content.
+          headers:
+            Set-Cookie: {schema: {type: string}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+components:
+  responses:
+    Problem:
+      description: Request failed. The code identifies the failure and requestId correlates it with server logs.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-lc_session
+      description: Opaque HttpOnly session cookie. Loopback development over HTTP uses lc_session.
+  schemas:
+    LoginCredentials:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$'
+          description: Case-insensitive local username.
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          format: password
+          writeOnly: true
+    Session:
+      type: object
+      additionalProperties: false
+      required: [scope, expiresAt]
+      properties:
+        scope:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          description: Non-secret identifier used to partition data in browser memory.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Earlier of the idle and absolute deadlines in UTC.
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, requestId]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        code: {type: string}
+        requestId: {type: string}

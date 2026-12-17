@@ -1,0 +1,105 @@
+package main
+
+import (
+	"errors"
+	"net"
+	"net/url"
+	"os"
+	"time"
+
+	"github.com/d-rouge/labcontroller/internal/auth"
+	"github.com/d-rouge/labcontroller/internal/store"
+)
+
+type config struct {
+	mode, listen, origin, mongoURI, mongoDatabase, spaDir string
+	idle, absolute                                        time.Duration
+	environment                                           *auth.EnvironmentAccount
+}
+
+func loadConfig() (config, error) {
+	cfg := config{
+		mode: os.Getenv("APP_MODE"), listen: os.Getenv("LISTEN_ADDR"),
+		origin: os.Getenv("PUBLIC_ORIGIN"), mongoURI: os.Getenv("MONGODB_URI"),
+		mongoDatabase: os.Getenv("MONGODB_DATABASE"),
+		spaDir:        os.Getenv("SPA_DIR"),
+	}
+	if cfg.mode != "development" && cfg.mode != "production" {
+		return cfg, errors.New("APP_MODE must be development or production")
+	}
+	if cfg.listen == "" {
+		cfg.listen = "127.0.0.1:8080"
+	}
+	if _, _, err := net.SplitHostPort(cfg.listen); err != nil {
+		return cfg, errors.New("invalid LISTEN_ADDR")
+	}
+	u, err := url.Parse(cfg.origin)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Scheme+"://"+u.Host != cfg.origin {
+		return cfg, errors.New("PUBLIC_ORIGIN must be an origin with scheme and host")
+	}
+	allowedScheme := u.Scheme == "https" || (cfg.mode == "development" && u.Scheme == "http" && loopback(u.Hostname()))
+	if !allowedScheme {
+		return cfg, errors.New("PUBLIC_ORIGIN must use HTTPS or loopback HTTP in development")
+	}
+	if cfg.mongoURI == "" || !store.ValidDatabaseName(cfg.mongoDatabase) {
+		return cfg, errors.New("MONGODB_URI and a valid application MONGODB_DATABASE are required")
+	}
+	if cfg.mode == "production" && cfg.spaDir == "" {
+		return cfg, errors.New("production requires SPA_DIR")
+	}
+	if cfg.mode == "development" {
+		host, _, err := net.SplitHostPort(cfg.listen)
+		if err != nil || !loopback(host) {
+			return cfg, errors.New("development listener must use a loopback address")
+		}
+	}
+	cfg.idle, err = duration("SESSION_IDLE", 30*time.Minute)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.absolute, err = duration("SESSION_ABSOLUTE", 8*time.Hour)
+	if err != nil {
+		return cfg, err
+	}
+	if cfg.idle > cfg.absolute {
+		return cfg, errors.New("SESSION_IDLE exceeds SESSION_ABSOLUTE")
+	}
+	cfg.environment, err = loadEnvironmentAccount(cfg.mode)
+	return cfg, err
+}
+
+func loadEnvironmentAccount(mode string) (*auth.EnvironmentAccount, error) {
+	username, hasUsername := os.LookupEnv("LABCONTROLLER_USERNAME")
+	password, hasPassword := os.LookupEnv("LABCONTROLLER_PASSWORD")
+	if !hasUsername && !hasPassword {
+		return nil, nil
+	}
+	if mode != "development" {
+		return nil, errors.New("environment login requires APP_MODE=development")
+	}
+	if username == "" || password == "" {
+		return nil, errors.New("LABCONTROLLER_USERNAME and LABCONTROLLER_PASSWORD must be set together")
+	}
+	secret := []byte(password)
+	defer clear(secret)
+	if err := os.Unsetenv("LABCONTROLLER_PASSWORD"); err != nil {
+		return nil, errors.New("clear login password from the process environment")
+	}
+	return auth.NewEnvironmentAccount(username, secret)
+}
+
+func duration(name string, fallback time.Duration) (time.Duration, error) {
+	value := os.Getenv(name)
+	if value == "" {
+		return fallback, nil
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil || d < time.Second || d > 24*time.Hour || d%time.Second != 0 {
+		return 0, errors.New(name + " must be a whole-second duration within 1s and 24h")
+	}
+	return d, nil
+}
+
+func loopback(host string) bool {
+	return host == "127.0.0.1" || host == "::1"
+}

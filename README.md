@@ -1,0 +1,93 @@
+# LabController
+
+LabController is the control plane for the trading system. Sign in with a username and password to reach the protected dashboard stub.
+
+## API access policy
+
+**Every operation under `/api` requires a valid session and permission for the operation by default.** The only public operation is `POST /api/auth/login`.
+
+| Operation | Access | Behavior |
+| --- | --- | --- |
+| `POST /api/auth/login` | Public, same-origin check | Validates JSON credentials and returns `204` with a session cookie. Invalid credentials receive a generic `401`. |
+| `GET /api/auth/session` | Valid session | Verifies the account and returns the expiry and a non-secret identifier for partitioning browser data in memory. |
+| `POST /api/auth/logout` | Valid session and trusted origin | Revokes the database session and expires the cookie. |
+
+The server checks access before invoking the route handler. The [OpenAPI contract](api/openapi.yaml) applies session-cookie security by default and sets `security: []` on login. New API operations inherit that protection and must also check permissions for their action and resource. API errors use `application/problem+json`. The SPA routes `/login` and `/dashboard` serve a generic HTML shell. The dashboard renders after the server verifies the session.
+
+## Configuration
+
+Use Go 1.27.5, Node.js 24.22.1, npm 11.19.1, and MongoDB 8.0 or later. The backend uses the official MongoDB Go driver v2 and supports standalone servers. Install frontend dependencies with `cd frontend && npm ci`.
+
+| Variable | Value |
+| --- | --- |
+| `APP_MODE` | `development` or `production`. In development the server listens on loopback. |
+| `PUBLIC_ORIGIN` | Browser origin without a path or trailing slash. Production requires HTTPS. In development, HTTP is allowed on loopback. |
+| `LISTEN_ADDR` | Private API listen address. Defaults to `127.0.0.1:8080`. |
+| `MONGODB_URI` | MongoDB URI for the application role. Use `mongodb://127.0.0.1:27017` for local development. Production requires authentication and verified TLS. |
+| `MONGODB_DATABASE` | Application database, for example `labcontroller`. |
+| `MONGODB_MIGRATION_URI` | MongoDB URI for the migration role used by `make migrate`. |
+| `MONGODB_ACCOUNT_URI` | MongoDB URI for the administrator role used to create local accounts. |
+| `LABCONTROLLER_USERNAME`, `LABCONTROLLER_PASSWORD` | Optional credentials for a single development account. Set both with `APP_MODE=development`. |
+| `SPA_DIR` | Path to the Vite build. Required in production. |
+| `SESSION_IDLE`, `SESSION_ABSOLUTE` | Idle and absolute session limits. Defaults are `30m` and `8h`. |
+
+Run `make migrate` with a separate role that can create and inspect indexes. The runtime role needs read access to accounts, read and write access to sessions, and permission to inspect the indexes.
+
+Administrators can create MongoDB accounts with `cmd/account`. Usernames are case-insensitive, and passwords must contain at least 15 characters. MongoDB stores an Argon2id hash with a random salt. To revoke access, delete the account document from `local_accounts`. Sessions are bound to the account ID, so recreating the same username creates a separate identity. The server checks expiry on every request, and TTL indexes remove expired sessions. HTTPS session cookies use the `__Host-` prefix. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+Configure MFA at the trusted ingress before exposing the panel publicly. Serve the SPA and APIs on the same HTTPS origin and keep the Go listener private. The application limits login attempts per process. Configure ingress rate limiting when running multiple replicas.
+
+## Local development
+
+Initialize the MongoDB indexes.
+
+```sh
+export MONGODB_URI='mongodb://127.0.0.1:27017'
+export MONGODB_DATABASE='labcontroller'
+APP_MODE=development MONGODB_MIGRATION_URI="$MONGODB_URI" make migrate
+```
+
+For a single environment-configured account, choose a password between 15 and 128 characters. Enter it at the prompt in the terminal where you will start the backend.
+
+```sh
+export LABCONTROLLER_USERNAME=operator
+printf 'Password: '
+IFS= read -rs LABCONTROLLER_PASSWORD
+printf '\n'
+export LABCONTROLLER_PASSWORD
+```
+
+With these variables set, the server accepts only the configured account and keeps its Argon2id hash in memory. MongoDB stores the sessions. Sign in again after each restart.
+
+To use MongoDB accounts, start the server with both login variables unset. Create the first account with `(cd backend && APP_MODE=development MONGODB_ACCOUNT_URI="$MONGODB_URI" go run ./cmd/account create operator)`.
+
+Start the two processes in separate terminals and open `http://127.0.0.1:5173/login`. Vite proxies `/api` to the Go server at `127.0.0.1:8080`.
+
+```sh
+cd backend
+APP_MODE=development PUBLIC_ORIGIN=http://127.0.0.1:5173 \
+  MONGODB_URI=mongodb://127.0.0.1:27017 MONGODB_DATABASE=labcontroller go run ./cmd/api
+```
+
+```sh
+cd frontend
+npm run dev
+```
+
+## Verification
+
+- `make generate` regenerates the Go and TypeScript API code and the route tree. `make check-generated` checks for edits or new files after regeneration.
+- `make check` runs linting, type checking, unit tests, and the Vite build.
+- Set `TEST_MONGODB_URI` to a test MongoDB instance, then run `make integration` and `make race`. The tests create isolated databases, apply index migrations, and remove the databases when finished.
+- With the same test URI, install Chromium Headless Shell with `cd frontend && npx playwright install --only-shell chromium` and run `make browser` from the repository root. This builds Go with `CGO_ENABLED=0`, serves Vite's production build on the same origin, and provisions disposable accounts. Port 8080 must be free.
+- `make security` runs govulncheck, the npm audit, and secret scanning across Git history. `make fuzz` fuzzes login request parsing.
+
+Keep credentials in environment configuration or files ignored by Git. Run `git config core.hooksPath .githooks` after cloning to enable the repository's pre-commit and pre-push secret scans. Run `make check-staged-secrets` to scan staged changes manually. The scans redact findings and reject tracked files that match Git's ignore rules.
+
+## Interface
+
+The frontend uses shadcn/ui's `base-nova` style with Base UI and keeps the imported component source in the repository. [shadcn/ui and Base UI](https://ui.shadcn.com/docs/changelog/2026-07-base-ui-default)
+
+The [login illustration](frontend/src/assets/login-terrain.webp) was generated with the built-in ImageGen tool.
+
+> Editorial photographic asset for the left panel of an internal trading research sign-in page. Portrait composition 2:3. A finely machined dark graphite aluminum topographic surface, sculpted as a single sweeping liquid terrain wave made from many fine parallel contour ridges. Dark forest green and charcoal palette with a very restrained muted pale lime edge light, cinematic low-key macro studio photography, tangible fine-grained surface, wide lower center relief with darker shadowy area in upper third for separate HTML typography. Premium understated modern design, sparse composition, crisp detail near the ridge and soft shadows. No text, letters, numerals, watermarks, logos, charts or interface elements.

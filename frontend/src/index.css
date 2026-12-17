@@ -1,0 +1,62 @@
+@import "@fontsource-variable/geist";
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --background: #f5f6ef;
+  --foreground: #10251c;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --primary: #193d2d;
+  --primary-foreground: #ffffff;
+  --secondary: #e6ecdc;
+  --secondary-foreground: #203b2e;
+  --muted: #e8ede3;
+  --muted-foreground: #4b5e53;
+  --destructive: #971e1e;
+  --border: #cdd7cb;
+  --input: var(--border);
+  --ring: #39684c;
+  --radius: 0.75rem;
+  --panel: #0e221a;
+  --panel-foreground: #f5f8ee;
+  --panel-muted: #c3d1c4;
+  --accent-light: #d3ef9e;
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-panel: var(--panel);
+  --color-panel-foreground: var(--panel-foreground);
+  --color-panel-muted: var(--panel-muted);
+  --color-accent-light: var(--accent-light);
+  --radius-md: calc(var(--radius) - 0.125rem);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 0.25rem);
+}
+
+body {
+  @apply bg-background font-sans text-foreground antialiased;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+[data-session-frozen] [data-private] {
+  visibility: hidden;
+}
