@@ -31,7 +31,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	startup, cancel := context.WithTimeout(ctx, 10*time.Second)
+	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	client, err := store.Connect(startup, cfg.postgresURI, cfg.mode == "production")
 	if err != nil {
@@ -39,8 +39,15 @@ func run(ctx context.Context, log *slog.Logger) error {
 	}
 	defer client.Close()
 	repository := client
+	if cfg.migrationURI != "" {
+		if err := migrateOnStartup(startup, repository, cfg.migrationURI, cfg.mode == "production"); err != nil {
+			return err
+		}
+		cfg.migrationURI = ""
+		log.Info("PostgreSQL schema migration complete")
+	}
 	if err := repository.CheckSchema(startup); err != nil {
-		return errors.New("PostgreSQL authentication schema unavailable; run make migrate")
+		return errors.New("PostgreSQL authentication schema unavailable; set DATABASE_MIGRATION_URL or run make migrate")
 	}
 	service, err := auth.NewService(repository, cfg.idle, cfg.absolute, cfg.environment)
 	if err != nil {
@@ -89,6 +96,21 @@ func run(ctx context.Context, log *slog.Logger) error {
 	defer func() { stopCleanup(); <-cleanupDone }()
 	log.Info("API listening", "address", listener.Addr().String(), "environmentLogin", cfg.environment != nil)
 	return serve(ctx, srv, listener)
+}
+
+func migrateOnStartup(ctx context.Context, runtime *store.Store, uri string, secure bool) error {
+	migrator, err := store.Connect(ctx, uri, secure)
+	if err != nil {
+		return errors.New("connect PostgreSQL migration role")
+	}
+	defer migrator.Close()
+	if err := runtime.SameTarget(ctx, migrator); err != nil {
+		return err
+	}
+	if err := migrator.Migrate(ctx); err != nil {
+		return errors.New("PostgreSQL startup migration failed")
+	}
+	return nil
 }
 
 func serve(ctx context.Context, srv *http.Server, listener net.Listener) error {

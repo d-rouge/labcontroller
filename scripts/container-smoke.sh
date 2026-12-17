@@ -78,17 +78,15 @@ run_with_database() {
     --mount "type=bind,src=$work_dir/tls/ca.crt,dst=/tls/ca.crt,readonly" \
     "$@"
 }
-run_with_database --rm --env DATABASE_MIGRATION_URL --entrypoint /app/migrate "$image"
-printf '%s\n' "$password" |
-  run_with_database --rm --interactive --env DATABASE_ACCOUNT_URL --entrypoint /app/account "$image" create operator
-
 public_origin='https://panel.labcontroller.test'
 run_with_database --detach --name "$api_container" --publish 127.0.0.1::8080 \
-  --env DATABASE_URL --env "PUBLIC_ORIGIN=$public_origin" "$image" >/dev/null
+  --env DATABASE_URL --env DATABASE_MIGRATION_URL --env "PUBLIC_ORIGIN=$public_origin" "$image" >/dev/null
 base_url="http://$(docker port "$api_container" 8080/tcp)"
 # Docker can publish the port before the API starts listening.
 curl --silent --show-error --fail --max-time 3 --retry 8 --retry-all-errors \
   --retry-max-time 15 --output "$work_dir/login.html" "$base_url/login"
+printf '%s\n' "$password" |
+  run_with_database --rm --interactive --env DATABASE_ACCOUNT_URL --entrypoint /app/account "$image" create operator
 asset="$(sed -n 's/.*src="\(\/assets\/[^"]*\.js\)".*/\1/p' "$work_dir/login.html")"
 test -n "$asset"
 curl --silent --show-error --fail --max-time 5 "$base_url$asset" >/dev/null

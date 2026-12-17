@@ -11,16 +11,16 @@ import (
 )
 
 type config struct {
-	mode, listen, origin, postgresURI, spaDir string
-	idle, absolute                            time.Duration
-	environment                               *auth.EnvironmentAccount
+	mode, listen, origin, postgresURI, migrationURI, spaDir string
+	idle, absolute                                          time.Duration
+	environment                                             *auth.EnvironmentAccount
 }
 
 func loadConfig() (config, error) {
 	cfg := config{
 		mode: os.Getenv("APP_MODE"), listen: os.Getenv("LISTEN_ADDR"),
 		origin: os.Getenv("PUBLIC_ORIGIN"), postgresURI: os.Getenv("DATABASE_URL"),
-		spaDir: os.Getenv("SPA_DIR"),
+		migrationURI: os.Getenv("DATABASE_MIGRATION_URL"), spaDir: os.Getenv("SPA_DIR"),
 	}
 	if cfg.mode != "development" && cfg.mode != "production" {
 		return cfg, errors.New("APP_MODE must be development or production")
@@ -41,6 +41,11 @@ func loadConfig() (config, error) {
 	}
 	if cfg.postgresURI == "" {
 		return cfg, errors.New("DATABASE_URL is required")
+	}
+	if cfg.migrationURI != "" {
+		if err := os.Unsetenv("DATABASE_MIGRATION_URL"); err != nil {
+			return cfg, errors.New("clear migration credentials from the process environment")
+		}
 	}
 	if cfg.mode == "production" && cfg.spaDir == "" {
 		return cfg, errors.New("production requires SPA_DIR")

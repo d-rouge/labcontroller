@@ -24,13 +24,13 @@ Use Go 1.27.5, Node.js 24.22.1, npm 11.19.1, and PostgreSQL 17. The backend uses
 | `PUBLIC_ORIGIN` | Browser origin without a path or trailing slash. Production requires HTTPS. In development, HTTP is allowed on loopback. |
 | `LISTEN_ADDR` | Private API listen address. Defaults to `127.0.0.1:8080`. |
 | `DATABASE_URL` | PostgreSQL URI for the application role. Production requires `sslmode=verify-full` and a trusted CA. |
-| `DATABASE_MIGRATION_URL` | PostgreSQL URI for the migration role used by `make migrate`. |
+| `DATABASE_MIGRATION_URL` | PostgreSQL URI for a migration role. When set on API startup, migrations run before the server starts. Also used by `make migrate`. |
 | `DATABASE_ACCOUNT_URL` | PostgreSQL URI for the administrator role used to create local accounts. |
 | `LABCONTROLLER_USERNAME`, `LABCONTROLLER_PASSWORD` | Optional credentials for a single development account. Set both with `APP_MODE=development`. |
 | `SPA_DIR` | Path to the Vite build. Required in production. |
 | `SESSION_IDLE`, `SESSION_ABSOLUTE` | Idle and absolute session limits. Defaults are `30m` and `8h`. |
 
-Run `make migrate` with a separate role that can create schema objects. The runtime role needs SELECT on `lab_accounts` and `lab_schema_migrations`, and SELECT, INSERT, UPDATE and DELETE on `lab_sessions`. The account role needs SELECT on `lab_schema_migrations` and INSERT on `lab_accounts`. Grant schema USAGE to both roles.
+When `DATABASE_MIGRATION_URL` is provided, the API connects with that separate identity, applies pending migrations, closes the migration connection and verifies the schema before accepting requests. A failure prevents startup. Both URLs must identify the same host, port, database and effective schema. Without this variable, the API checks the existing schema and does not apply migrations. The migration role needs permission to create schema objects. Configure its default privileges so newly created objects are accessible to the other roles: the runtime role needs SELECT on `lab_accounts` and `lab_schema_migrations`, and SELECT, INSERT, UPDATE and DELETE on `lab_sessions`; the account role needs SELECT on `lab_schema_migrations` and INSERT on `lab_accounts`. Grant schema USAGE to both roles. Run `make migrate` separately when the deployment manages migrations outside the application.
 
 Administrators can create local accounts with `cmd/account`. Usernames are case-insensitive, and passwords must contain at least 15 characters. PostgreSQL stores an Argon2id hash with a random salt. To revoke access, delete the account row from `lab_accounts`. Sessions are bound to the account ID, so recreating the same username creates a separate identity. The server checks expiry on every request, and a bounded background task removes expired sessions. HTTPS session cookies use the `__Host-` prefix. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
@@ -40,11 +40,11 @@ Existing MongoDB accounts and sessions are not imported automatically. Re-provis
 
 ## Local development
 
-Initialize the PostgreSQL schema. Provide the password through a suitable secret mechanism; the following is a local example.
+Set the connection settings. The example uses one development role for both operations; provide the password through a suitable secret mechanism.
 
 ```sh
 export DATABASE_URL='postgres://app_user:<password>@127.0.0.1:5432/trading_app?sslmode=disable'
-APP_MODE=development DATABASE_MIGRATION_URL="$DATABASE_URL" make migrate
+export DATABASE_MIGRATION_URL="$DATABASE_URL"
 ```
 
 For a single environment-configured account, choose a password between 15 and 128 characters. Enter it at the prompt in the terminal where you will start the backend.
@@ -59,7 +59,7 @@ export LABCONTROLLER_PASSWORD
 
 With these variables set, the server accepts only the configured account and keeps its Argon2id hash in memory. PostgreSQL stores the sessions. Sign in again after each restart.
 
-To use database accounts, start the server with both login variables unset. Create the first account with `(cd backend && APP_MODE=development DATABASE_ACCOUNT_URL="$DATABASE_URL" go run ./cmd/account create operator)`.
+To use database accounts, start the server with both login variables unset. After starting it for the first time, create the first account with `(cd backend && APP_MODE=development DATABASE_ACCOUNT_URL="$DATABASE_URL" go run ./cmd/account create operator)`.
 
 Start the two processes in separate terminals and open `http://127.0.0.1:5173/login`. Vite proxies `/api` to the Go server at `127.0.0.1:8080`.
 
@@ -84,9 +84,9 @@ Publishing a GitHub Release or pushing a version tag triggers the checks and pub
 
 New GitHub Container Registry packages are private by default. A package owner can change its visibility in the package settings to allow anonymous pulls. Until then, authenticate Docker to GHCR with an account that can read the package and a token with `read:packages` permission.
 
-The image runs as a non-root user and serves the SPA and API on port 8080. It defaults to `APP_MODE=production`. Pass `PUBLIC_ORIGIN` and `DATABASE_URL` at runtime. Use a private Docker network shared with the trusted HTTPS ingress and give the PostgreSQL connection a trusted CA. Mount a private CA certificate read-only and reference its container path with `sslrootcert` when needed.
+The image runs as a non-root user and serves the SPA and API on port 8080. It defaults to `APP_MODE=production`. Pass `PUBLIC_ORIGIN`, `DATABASE_URL` and, for automatic startup migrations, `DATABASE_MIGRATION_URL`. Use a private Docker network shared with the trusted HTTPS ingress and give the PostgreSQL connection a trusted CA. Mount a private CA certificate read-only and reference its container path with `sslrootcert` when needed.
 
-Run migrations and account creation as one-off containers from the same image. Override the entrypoint with `/app/migrate` or `/app/account` and supply the matching PostgreSQL credentials. The account command accepts an interactive password or one line on standard input.
+For standalone migrations or account creation, override the entrypoint with `/app/migrate` or `/app/account` and supply the matching PostgreSQL credentials. The account command accepts an interactive password or one line on standard input.
 
 ## Verification
 

@@ -63,6 +63,26 @@ func Connect(ctx context.Context, uri string, secure bool) (*Store, error) {
 }
 func (s *Store) Close() { s.pool.Close() }
 
+// SameTarget ensures startup migrations use the same configured endpoint,
+// database and effective schema as the runtime connection.
+func (s *Store) SameTarget(ctx context.Context, other *Store) error {
+	a, b := s.pool.Config().ConnConfig, other.pool.Config().ConnConfig
+	if a.Host != b.Host || a.Port != b.Port {
+		return errors.New("migration and runtime PostgreSQL endpoints differ")
+	}
+	var database, schema, otherDatabase, otherSchema string
+	if err := s.pool.QueryRow(ctx, `SELECT current_database(), current_schema()`).Scan(&database, &schema); err != nil {
+		return errors.New("cannot determine runtime PostgreSQL schema")
+	}
+	if err := other.pool.QueryRow(ctx, `SELECT current_database(), current_schema()`).Scan(&otherDatabase, &otherSchema); err != nil {
+		return errors.New("cannot determine migration PostgreSQL schema")
+	}
+	if database != otherDatabase || schema != otherSchema {
+		return errors.New("migration and runtime PostgreSQL databases or schemas differ")
+	}
+	return nil
+}
+
 // Migrate applies version 1 atomically. Call with a dedicated migration role.
 func (s *Store) Migrate(ctx context.Context) error {
 	tx, err := s.pool.Begin(ctx)
