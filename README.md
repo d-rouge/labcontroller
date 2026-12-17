@@ -80,6 +80,10 @@ Run `make image` to build `labcontroller:local` for the local Docker engine. Run
 
 GitHub Actions builds and tests the image. Successful pushes to `main` produce the `labcontroller-linux-amd64` workflow artifact. Download and extract it, then load the image with `docker load -i labcontroller-linux-amd64.tar`. The archive contains an image tagged with the commit SHA.
 
+Publishing a GitHub Release triggers the checks and publishes the tested Linux AMD64 image to GitHub Container Registry with the release's tag. Use a Docker-compatible tag such as `v1.0.0` and pull the matching image with `docker pull ghcr.io/d-rouge/labcontroller:v1.0.0`. Pre-releases are also published under their own tag. The workflow uses its GitHub token and requires no registry secret.
+
+New GitHub Container Registry packages are private by default. A package owner can change its visibility in the package settings to allow anonymous pulls. Until then, authenticate Docker to GHCR with an account that can read the package and a token with `read:packages` permission.
+
 The image runs as a non-root user and serves the SPA and API on port 8080. It defaults to `APP_MODE=production`. Pass `PUBLIC_ORIGIN`, `MONGODB_URI`, and `MONGODB_DATABASE` at runtime. Use a private Docker network shared with the trusted HTTPS ingress and give the MongoDB connection a trusted CA. Mount a private CA certificate read-only and reference its container path with `tlsCAFile` when needed.
 
 Run migrations and account creation as one-off containers from the same image. Override the entrypoint with `/app/migrate` or `/app/account` and supply the matching MongoDB credentials. The account command accepts an interactive password or one line on standard input.

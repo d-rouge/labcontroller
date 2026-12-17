@@ -3,6 +3,8 @@ name: Checks
 on:
   push:
   pull_request:
+  release:
+    types: [published]
   schedule:
     - cron: '25 3 * * 1'
 
@@ -112,9 +114,12 @@ jobs:
       - run: make security
 
   container:
-    needs: security
+    needs: [checks, browser-and-integration, race, security]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     env:
       IMAGE: labcontroller:${{ github.sha }}
     steps:
@@ -122,6 +127,22 @@ jobs:
         with:
           persist-credentials: false
       - run: make container-smoke
+      - name: Publish release image
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
+            echo 'Release tag is not a valid Docker image tag' >&2
+            exit 1
+          fi
+          image_name="ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_TAG"
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE" "$image_name"
+          docker push "$image_name"
       - name: Save the Docker image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker image save --output "$RUNNER_TEMP/labcontroller-linux-amd64.tar" "$IMAGE"
