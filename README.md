@@ -80,7 +80,7 @@ Run `make image` to build `labcontroller:local` for the local Docker engine. Run
 
 GitHub Actions builds and tests the image. Successful pushes to `main` produce the `labcontroller-linux-amd64` workflow artifact. Download and extract it, then load the image with `docker load -i labcontroller-linux-amd64.tar`. The archive contains an image tagged with the commit SHA.
 
-Publishing a GitHub Release triggers the checks and publishes the tested Linux AMD64 image to GitHub Container Registry with the release's tag. Use a Docker-compatible tag such as `v1.0.0` and pull the matching image with `docker pull ghcr.io/d-rouge/labcontroller:v1.0.0`. Pre-releases are also published under their own tag. The workflow uses its GitHub token and requires no registry secret.
+Publishing a GitHub Release or pushing a version tag triggers the checks and publishes the tested Linux AMD64 image to GitHub Container Registry with the release's tag. A tag push also creates the GitHub Release after the image is published. Use a Docker-compatible tag such as `v1.0.0` and pull the matching image with `docker pull ghcr.io/d-rouge/labcontroller:v1.0.0`. Releases created on GitHub, including pre-releases, are published under their own tag. The workflow uses its GitHub token and requires no registry secret.
 
 New GitHub Container Registry packages are private by default. A package owner can change its visibility in the package settings to allow anonymous pulls. Until then, authenticate Docker to GHCR with an account that can read the package and a token with `read:packages` permission.
 
