@@ -1,4 +1,13 @@
+import type { AnalysisPeriod } from "@/api/generated/types.gen"
 import { formatPercent } from "@/features/bots/format"
+
+export const periods: Record<AnalysisPeriod, string> = {
+  "7d": "Ultimi 7 giorni",
+  "30d": "Ultimi 30 giorni",
+  "90d": "Ultimi 90 giorni",
+  "365d": "Ultimi 365 giorni",
+  all: "Dall’inizio",
+}
 
 /** The part of a total, or zero when there is no total to compare with. */
 export const share = (part: number, total: string) => Number(total) === 0 ? 0 : part / Number(total)

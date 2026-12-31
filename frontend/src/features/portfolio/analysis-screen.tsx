@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import type { ReactNode } from "react"
-import type { Analysis, AnalysisPeriod, AnalysisSlice } from "@/api/generated/types.gen"
+import type { Analysis, AnalysisSlice } from "@/api/generated/types.gen"
 import { zBotMode } from "@/api/generated/zod.gen"
 import { FormField } from "@/components/form-field"
 import { Loading } from "@/components/load-status"
@@ -17,15 +17,7 @@ import { PortfolioLoadFailure } from "./load-failure"
 import { modes } from "./modes"
 import { analysisQuery } from "./queries"
 import { analysisSearch, type AnalysisSearch } from "./search"
-import { botCount, formatUtcDay } from "./values"
-
-const periods: Record<AnalysisPeriod, string> = {
-  "7d": "Ultimi 7 giorni",
-  "30d": "Ultimi 30 giorni",
-  "90d": "Ultimi 90 giorni",
-  "365d": "Ultimi 365 giorni",
-  all: "Dall’inizio",
-}
+import { botCount, formatUtcDay, periods } from "./values"
 
 const dayLength = 24 * 60 * 60 * 1000
 

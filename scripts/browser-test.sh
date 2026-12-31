@@ -10,6 +10,7 @@ BROWSER_TEST_PASSWORD="$(openssl rand -hex 24)"
 export BROWSER_TEST_PASSWORD
 api_pid=
 controller_pid=
+assistant_pid=
 browser_port="${LABCONTROLLER_BROWSER_PORT:-8080}"
 export LABCONTROLLER_BROWSER_PORT="$browser_port"
 
@@ -23,6 +24,10 @@ cleanup() {
   if [ -n "$controller_pid" ]; then
     kill "$controller_pid" 2>/dev/null || true
     wait "$controller_pid" 2>/dev/null || true
+  fi
+  if [ -n "$assistant_pid" ]; then
+    kill "$assistant_pid" 2>/dev/null || true
+    wait "$assistant_pid" 2>/dev/null || true
   fi
   if [ "$result" -ne 0 ]; then
     if [ -f "$run_dir/api.log" ]; then cat "$run_dir/api.log"; fi
@@ -41,7 +46,8 @@ trap 'exit 143' TERM
 (cd backend &&
   CGO_ENABLED=0 go build -o "$run_dir/api" ./cmd/api &&
   CGO_ENABLED=0 go build -o "$run_dir/testdb" ./cmd/testdb &&
-  CGO_ENABLED=0 go build -o "$run_dir/testcontroller" ./cmd/testcontroller)
+  CGO_ENABLED=0 go build -o "$run_dir/testcontroller" ./cmd/testcontroller &&
+  CGO_ENABLED=0 go build -o "$run_dir/testassistant" ./cmd/testassistant)
 "$run_dir/testdb" seed
 case "$TEST_POSTGRES_URI" in
   *\?*) browser_database_url="$TEST_POSTGRES_URI&search_path=$TEST_POSTGRES_SCHEMA" ;;
@@ -62,12 +68,15 @@ wait_for() {
 
 "$run_dir/testcontroller" >"$run_dir/controller-url" 2>"$run_dir/controller.log" &
 controller_pid=$!
+"$run_dir/testassistant" >"$run_dir/assistant-url" 2>"$run_dir/assistant.log" &
+assistant_pid=$!
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
-  if [ -s "$run_dir/controller-url" ]; then break; fi
+  if [ -s "$run_dir/controller-url" ] && [ -s "$run_dir/assistant-url" ]; then break; fi
   sleep 0.1
 done
 
 CONTROLLER_URL="$(cat "$run_dir/controller-url")" CONTROLLER_TOKEN=fixture-controller-token-of-32-characters \
+  ASSISTANT_URL="$(cat "$run_dir/assistant-url")" ASSISTANT_API_KEY=fixture-assistant-key \
   APP_MODE=development LISTEN_ADDR="127.0.0.1:$browser_port" PUBLIC_ORIGIN="http://127.0.0.1:$browser_port" \
   DATABASE_URL="$browser_database_url" SPA_DIR="$PWD/frontend/dist" \
   SESSION_IDLE=2m SESSION_ABSOLUTE=30m "$run_dir/api" >"$run_dir/api.log" 2>&1 &

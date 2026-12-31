@@ -1,0 +1,60 @@
+import type { AssistantAnswer, AssistantExchange, AssistantSource } from "@/api/generated/types.gen"
+import { formatDay } from "@/features/journal/format"
+import { modes } from "@/features/portfolio/modes"
+import { periods } from "@/features/portfolio/values"
+
+export type Exchange = { id: string; question: string; answer?: AssistantAnswer; error?: unknown }
+
+const maxExchanges = 6
+const maxAnswer = 8000
+
+export const isPending = ({ answer, error }: Exchange) => answer === undefined && error === undefined
+
+/** The answered questions that go with a new one, as many as the contract accepts. */
+export function history(exchanges: Exchange[]): AssistantExchange[] {
+  return exchanges
+    .flatMap(({ question, answer }) => answer ? [{ question, answer: answer.answer.slice(0, maxAnswer) }] : [])
+    .slice(-maxExchanges)
+}
+
+export type Part = { text: string } | { source: AssistantSource }
+export type Block = { list: boolean; lines: Part[][] }
+
+/** Splits an answer into paragraphs and lists, and its marks such as [2] into references to the sources. */
+export function answerBlocks({ answer, sources }: AssistantAnswer): Block[] {
+  const blocks: Block[] = []
+  for (const line of answer.split("\n").map((text) => text.trim()).filter(Boolean)) {
+    const item = /^[-•*]\s+(.*)$/.exec(line)?.[1]
+    const parts = lineParts(item ?? line, sources)
+    const last = blocks.at(-1)
+    if (item !== undefined && last?.list) last.lines.push(parts)
+    else blocks.push({ list: item !== undefined, lines: [parts] })
+  }
+  return blocks
+}
+
+function lineParts(line: string, sources: AssistantSource[]): Part[] {
+  // The model is asked for plain text, but it may still emphasize a word.
+  const plain = line.replace(/\*\*(.+?)\*\*/g, "$1")
+  return plain.split(/(\[\d+\])/).filter(Boolean).map((text) => {
+    const source = sources.find(({ number }) => text === `[${number}]`)
+    return source ? { source } : { text }
+  })
+}
+
+export const citesSources = (answer: AssistantAnswer) =>
+  answerBlocks(answer).some(({ lines }) => lines.some((parts) => parts.some((part) => "source" in part)))
+
+/** Says what was read, with its filters. */
+export function sourceLabel({ kind, mode, period, botName, entryTitle, text, tag, from, to }: AssistantSource) {
+  const about = botName && `bot ${botName}`
+  const details: Record<AssistantSource["kind"], (string | undefined | false)[]> = {
+    portfolio: ["Portafoglio"],
+    analysis: ["Analisi", mode && modes[mode].label.toLowerCase(), period && periods[period].toLowerCase(), about],
+    bots: ["Configurazione dei bot"],
+    trades: ["Operazioni", about],
+    journal: ["Note del journal", text && `testo “${text}”`, tag && `etichetta ${tag}`, from && `dal ${formatDay(from)}`, to && `al ${formatDay(to)}`, about],
+    journalEntry: ["Nota del journal", entryTitle],
+  }
+  return details[kind].filter(Boolean).join(", ")
+}

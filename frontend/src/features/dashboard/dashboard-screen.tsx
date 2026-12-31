@@ -1,5 +1,5 @@
 import { Link, linkOptions } from "@tanstack/react-router"
-import { Bot, ChartLine, NotebookPen, Wallet } from "lucide-react"
+import { Bot, ChartLine, MessageCircleQuestionMark, NotebookPen, Wallet } from "lucide-react"
 import { Card, CardDescription, CardHeader } from "@/components/ui/card"
 
 const modules = linkOptions([
@@ -7,6 +7,7 @@ const modules = linkOptions([
   { to: "/portfolio", title: "Portafoglio", description: "Vedi insieme capitale, posizioni e risultati di tutti i tuoi bot.", icon: Wallet },
   { to: "/analysis", title: "Analisi", description: "Scopri quando, dove e perché le operazioni chiuse guadagnano o perdono.", icon: ChartLine },
   { to: "/journal", title: "Journal", description: "Annota idee, errori e decisioni, e ritrovali per giorno, etichetta o bot.", icon: NotebookPen },
+  { to: "/assistant", title: "Assistente", description: "Fai domande sui tuoi bot e risultati, e controlla da quali dati viene ogni risposta.", icon: MessageCircleQuestionMark },
 ])
 
 export function DashboardScreen() {

@@ -7,6 +7,7 @@ const links = linkOptions([
   { to: "/portfolio", label: "Portafoglio" },
   { to: "/analysis", label: "Analisi" },
   { to: "/journal", label: "Journal" },
+  { to: "/assistant", label: "Assistente" },
 ])
 
 export function MainNav() {
