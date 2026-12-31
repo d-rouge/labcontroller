@@ -22,6 +22,7 @@ const blocks: Record<string, string> = {
   spread_limit: "la differenza tra prezzo di acquisto e di vendita è troppo ampia",
   volatility_limit: "il mercato è troppo volatile",
   cooldown: "aspetta dopo l’ultima operazione",
+  market_data_unavailable: "da Lighter non arrivano prezzi aggiornati",
 }
 
 /** Describes what is known now. After a failed read the last state says nothing about the present, so it is not shown. */
