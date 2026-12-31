@@ -64,7 +64,7 @@ func TestBotsBelongToTheirOwner(t *testing.T) {
 		t.Fatalf("created risk: %+v", bot.Settings.Risk)
 	}
 	target := "/api/bots/" + bot.Id
-	changed := strings.NewReplacer("Pullback BTC", "Renamed", `"leverage":2`, `"leverage":3`).Replace(botJSON)
+	changed := strings.NewReplacer("Pullback BTC", "Renamed", `"leverage":2`, `"leverage":125`).Replace(botJSON)
 	renamed := `{"revision":1,"settings":` + changed + `}`
 
 	// Knowing the ID must not help another account, whatever its role.
@@ -85,7 +85,7 @@ func TestBotsBelongToTheirOwner(t *testing.T) {
 	if got := decode[contract.Bot](t, h.send("GET", target, "", operator), 200); got.Revision != 1 || got.Settings.Name != "Pullback BTC" {
 		t.Fatalf("bot changed by another account: %+v", got)
 	}
-	if got := decode[contract.Bot](t, h.send("PUT", target, renamed, operator), 200); got.Revision != 2 || got.Settings.Name != "Renamed" || got.Settings.Risk.Leverage != 3 {
+	if got := decode[contract.Bot](t, h.send("PUT", target, renamed, operator), 200); got.Revision != 2 || got.Settings.Name != "Renamed" || got.Settings.Risk.Leverage != 125 {
 		t.Fatalf("updated bot: %+v", got)
 	}
 	assertProblem(t, h.send("PUT", target, renamed, operator), 409, "revision_conflict")
@@ -136,7 +136,7 @@ func TestBotValidation(t *testing.T) {
 		{`"trendTimeframe":"15m"`, `"trendTimeframe":"5m"`, "invalid_strategy"},
 		{`"slowPeriod":50`, `"slowPeriod":20`, "invalid_strategy"},
 		{`"riskPerTrade":0.005`, `"riskPerTrade":0.03`, "invalid_risk"},
-		{`"riskPerTrade":0.005`, `"riskPerTrade":0.5`, "invalid_request"},
+		{`"maxDailyLoss":0.02`, `"maxDailyLoss":1.01`, "invalid_request"},
 		{`"maxDrawdown":0.05`, `"maxDrawdown":0`, "invalid_request"},
 		{`"leverage":2`, `"leverage":1.5`, "invalid_request"},
 		{`"maxDailyTrades":4,`, ``, "invalid_request"},

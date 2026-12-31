@@ -80,11 +80,11 @@ export const zEmaAtrStrategy = z.object({
  *
  */
 export const zBotRisk = z.object({
-    riskPerTrade: z.number().gte(0.0001).lte(0.05),
-    maxDailyLoss: z.number().gte(0.0001).lte(0.2),
-    maxDrawdown: z.number().gte(0.0001).lte(0.5),
-    maxDailyTrades: z.int().gte(1).lte(100),
-    leverage: z.int().gte(1).lte(10)
+    riskPerTrade: z.number().gte(0.0001).lte(1),
+    maxDailyLoss: z.number().gte(0.0001).lte(1),
+    maxDrawdown: z.number().gte(0.0001).lte(1),
+    maxDailyTrades: z.int().gte(1).lte(2147483647),
+    leverage: z.int().gte(1).lte(2147483647)
 });
 
 export const zBotSettings = z.object({

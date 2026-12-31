@@ -529,30 +529,30 @@ components:
           type: number
           format: double
           minimum: 0.0001
-          maximum: 0.05
+          maximum: 1
           description: Fraction of the capital at risk in one trade.
         maxDailyLoss:
           type: number
           format: double
           minimum: 0.0001
-          maximum: 0.2
+          maximum: 1
           description: Fraction of the capital lost in a UTC day after which the bot opens no more trades that day.
         maxDrawdown:
           type: number
           format: double
           minimum: 0.0001
-          maximum: 0.5
+          maximum: 1
           description: Fall from the highest balance, as a fraction, after which the bot opens no more trades.
         maxDailyTrades:
           type: integer
           minimum: 1
-          maximum: 100
-          description: Trades the bot may open in a UTC day.
+          maximum: 2147483647
+          description: Trades the bot may open in a UTC day. The maximum is only the range of the number.
         leverage:
           type: integer
           minimum: 1
-          maximum: 10
-          description: The venue can allow less for the market. The server does not check it.
+          maximum: 2147483647
+          description: The venue sets the highest leverage for each market. The server does not check it yet. The maximum here is only the range of the number.
     BotSettings:
       type: object
       additionalProperties: false

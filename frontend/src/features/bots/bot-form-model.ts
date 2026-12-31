@@ -65,9 +65,10 @@ const integer = (min: number, max: number) =>
   numeric(/^\d{1,6}$/, min, max, `Inserisci un numero intero tra ${min} e ${max}.`)
 const decimal = (min: number, max: number) =>
   numeric(/^\d{1,6}([.,]\d{1,4})?$/, min, max, `Inserisci un numero tra ${text(min)} e ${text(max)}.`)
-const percentage = (max: number) =>
-  numeric(/^\d{1,3}([.,]\d{1,4})?$/, 0.01, max, `Inserisci una percentuale tra 0,01 e ${max}.`)
-    .transform((value) => Math.round(value * 1e4) / 1e6)
+const percentage = numeric(/^\d{1,3}([.,]\d{1,4})?$/, 0.01, 100, "Inserisci una percentuale tra 0,01 e 100.")
+  .transform((value) => Math.round(value * 1e4) / 1e6)
+// The upper bound is only the range of the number in the contract, not a limit on risk.
+const count = numeric(/^\d{1,10}$/, 1, 2 ** 31 - 1, "Inserisci un numero intero a partire da 1.")
 
 // The ranges match the API contract, which checks them again.
 export const botFormSchema = z.object({
@@ -84,11 +85,11 @@ export const botFormSchema = z.object({
   atrPeriod: integer(2, 100),
   stopAtrMultiple: decimal(0.01, 100),
   takeProfitR: z.union([z.string().trim().length(0).transform(() => undefined), decimal(0.01, 100)], "Inserisci un numero tra 0,01 e 100, oppure lascia vuoto."),
-  riskPerTrade: percentage(5),
-  maxDailyLoss: percentage(20),
-  maxDrawdown: percentage(50),
-  maxDailyTrades: integer(1, 100),
-  leverage: integer(1, 10),
+  riskPerTrade: percentage,
+  maxDailyLoss: percentage,
+  maxDrawdown: percentage,
+  maxDailyTrades: count,
+  leverage: count,
 }).superRefine((values, context) => {
   const entry = timeframeMinutes[values.entryTimeframe], trend = timeframeMinutes[values.trendTimeframe]
   if (trend <= entry || trend % entry !== 0) {

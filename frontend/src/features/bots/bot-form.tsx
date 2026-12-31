@@ -41,11 +41,11 @@ const groups: { title: string; hint: string; fields: Field[] }[] = [
     title: "Limiti di rischio",
     hint: "Le percentuali si riferiscono al capitale. Il giorno segue l’ora UTC.",
     fields: [
-      { name: "riskPerTrade", label: "Rischio per operazione (%)", hint: "Al massimo 5" },
-      { name: "maxDailyLoss", label: "Perdita massima giornaliera (%)", hint: "Al massimo 20" },
-      { name: "maxDrawdown", label: "Drawdown massimo (%)", hint: "Calo dal saldo più alto, al massimo 50" },
-      { name: "maxDailyTrades", label: "Operazioni al giorno", hint: "Al massimo 100" },
-      { name: "leverage", label: "Leva", hint: "Al massimo 10. Il mercato può consentirne meno" },
+      { name: "riskPerTrade", label: "Rischio per operazione (%)" },
+      { name: "maxDailyLoss", label: "Perdita massima giornaliera (%)" },
+      { name: "maxDrawdown", label: "Drawdown massimo (%)", hint: "Calo dal saldo più alto" },
+      { name: "maxDailyTrades", label: "Operazioni al giorno" },
+      { name: "leverage", label: "Leva", hint: "Il massimo dipende dal mercato e qui non è ancora controllato" },
     ],
   },
 ]

@@ -22,6 +22,12 @@ describe("bot form", () => {
     })
   })
 
+  it("sets no limits of its own on risk", () => {
+    const settings = botSettings({ ...values, riskPerTrade: "100", maxDailyLoss: "100", maxDrawdown: "100", maxDailyTrades: "5000", leverage: "125" })
+    expect(zBotSettings.safeParse(settings).success).toBe(true)
+    expect(settings.risk).toEqual({ riskPerTrade: 1, maxDailyLoss: 1, maxDrawdown: 1, maxDailyTrades: 5000, leverage: 125 })
+  })
+
   it("shows saved settings again without changing them", () => {
     const settings = botSettings({ ...values, riskPerTrade: "0,7", takeProfitR: "" })
     expect(settings.strategy).not.toHaveProperty("takeProfitR")
@@ -36,7 +42,8 @@ describe("bot form", () => {
     [{ fastPeriod: "2,5" }, "fastPeriod"],
     [{ fastPeriod: "" }, "fastPeriod"],
     [{ takeProfitR: "abc" }, "takeProfitR"],
-    [{ leverage: "11" }, "leverage"],
+    [{ leverage: "0" }, "leverage"],
+    [{ maxDrawdown: "100,5" }, "maxDrawdown"],
     [{ slowPeriod: "20" }, "slowPeriod"],
     [{ trendTimeframe: "5m" }, "trendTimeframe"],
     [{ riskPerTrade: "3" }, "riskPerTrade"],

@@ -111,11 +111,11 @@ export type BotRisk = {
      */
     maxDrawdown: number;
     /**
-     * Trades the bot may open in a UTC day.
+     * Trades the bot may open in a UTC day. The maximum is only the range of the number.
      */
     maxDailyTrades: number;
     /**
-     * The venue can allow less for the market. The server does not check it.
+     * The venue sets the highest leverage for each market. The server does not check it yet. The maximum here is only the range of the number.
      */
     leverage: number;
 };
