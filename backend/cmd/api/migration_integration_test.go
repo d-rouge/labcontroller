@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"io"
 	"log/slog"
 	"net/url"
 	"os"
@@ -78,27 +77,22 @@ func TestStartupMigration(t *testing.T) {
 	}
 	serverCtx, cancel := context.WithCancel(ctx)
 	serverDone := make(chan error, 1)
-	go func() { serverDone <- run(serverCtx, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
-	deadline := time.NewTimer(10 * time.Second)
-	poll := time.NewTicker(20 * time.Millisecond)
-waitForSchema:
-	for {
-		select {
-		case err := <-serverDone:
-			cancel()
-			t.Fatalf("API stopped before migration: %v", err)
-		case <-deadline.C:
-			cancel()
-			err := <-serverDone
-			t.Fatalf("API did not migrate the schema: %v", err)
-		case <-poll.C:
-			if runtime.CheckSchema(ctx) == nil {
-				break waitForSchema
-			}
-		}
+	// Stopping before the API listens would interrupt its startup, so wait for the message that follows it.
+	listening := make(listenSignal, 1)
+	go func() { serverDone <- run(serverCtx, slog.New(slog.NewTextHandler(listening, nil))) }()
+	select {
+	case err := <-serverDone:
+		cancel()
+		t.Fatalf("API stopped before listening: %v", err)
+	case <-time.After(10 * time.Second):
+		cancel()
+		t.Fatalf("API did not start: %v", <-serverDone)
+	case <-listening:
 	}
-	deadline.Stop()
-	poll.Stop()
+	if err = runtime.CheckSchema(ctx); err != nil {
+		cancel()
+		t.Fatalf("API started without migrating the schema: %v", err)
+	}
 	cancel()
 	if err := <-serverDone; err != nil {
 		t.Fatalf("stop API: %v", err)
@@ -118,4 +112,13 @@ waitForSchema:
 	if err = migrateOnStartup(ctx, runtime, "postgres://invalid:invalid@127.0.0.1:1/test?sslmode=disable", false); err == nil {
 		t.Fatal("unavailable migration database accepted")
 	}
+}
+
+type listenSignal chan struct{}
+
+func (s listenSignal) Write(line []byte) (int, error) {
+	if strings.Contains(string(line), "API listening") {
+		s <- struct{}{}
+	}
+	return len(line), nil
 }
