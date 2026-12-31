@@ -101,7 +101,7 @@ test("filters notes and keeps the filters in the address", async ({ page }) => {
   await expect(field(page, "Etichetta")).toHaveValue("")
 })
 
-test("starts a note from a trade and keeps the reference until the bot changes", async ({ page }) => {
+test("opens the right trade from a note and drops the reference when the bot changes", async ({ page }) => {
   await page.goto("/login")
   await signIn(page)
   await page.goto("/bots/new")
@@ -109,10 +109,14 @@ test("starts a note from a trade and keeps the reference until the bot changes",
   await page.getByRole("combobox", { name: "Mercato" }).fill("BTC")
   await page.getByRole("button", { name: "Crea bot" }).click()
   await expect(title(page, "Bot con operazioni")).toBeVisible()
-  const about = `botId=${new URL(page.url()).pathname.split("/").pop()}&tradeId=${encodeURIComponent("BTC-PERP:1800002700000:LONG")}`
+  const botURL = page.url()
+  await page.getByRole("button", { name: "Avvia" }).click()
+  await expect(page.getByRole("button", { name: "Spegni" })).toBeVisible()
+  const about = `botId=${new URL(botURL).pathname.split("/").pop()}&tradeId=${encodeURIComponent("BTC:2000:short")}`
   const linked = page.getByText("La nota è collegata a un’operazione di questo bot.")
 
-  await page.goto(`/journal/new?${about}`)
+  await page.goto(`${botURL}/trades/BTC:2000:short`)
+  await page.getByRole("link", { name: "Scrivi una nota" }).click()
   await expect(linked).toBeVisible()
   await expect(field(page, "Bot").locator("option:checked")).toHaveText("Bot con operazioni")
   await checkAccessibility(page)
@@ -126,7 +130,9 @@ test("starts a note from a trade and keeps the reference until the bot changes",
   await field(page, "Titolo").fill("Stop stretto")
   await page.getByRole("button", { name: "Salva modifiche" }).click()
   await expect(title(page, "Stop stretto")).toBeVisible()
-  await page.goto(`/journal?${about}`)
+  await page.getByRole("link", { name: "Apri l’operazione" }).click()
+  await expect(title(page, "Operazione 2")).toBeFocused()
+  await page.getByRole("link", { name: "Note del journal su questa operazione" }).click()
   await expect(notes(page)).toHaveText(["Stop stretto"])
   await expect(page.getByText("Solo le note su un’operazione")).toBeVisible()
 
