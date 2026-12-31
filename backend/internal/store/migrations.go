@@ -35,6 +35,24 @@ CREATE INDEX lab_bots_owner ON lab_bots (owner_id, created_at, id)`,
 	`ALTER TABLE lab_bots ADD COLUMN risk jsonb NOT NULL
 	DEFAULT '{"riskPerTrade":0.005,"maxDailyLoss":0.02,"maxDrawdown":0.05,"maxDailyTrades":4,"leverage":1}';
 ALTER TABLE lab_bots ALTER COLUMN risk DROP DEFAULT`,
+
+	// The bot reference includes the owner, so a note cannot point to another account's bot.
+	// Notes outlive the bot they are about.
+	`ALTER TABLE lab_bots ADD CONSTRAINT lab_bots_id_owner UNIQUE (id, owner_id);
+CREATE TABLE lab_journal_entries (
+	id text PRIMARY KEY,
+	owner_id text NOT NULL REFERENCES lab_accounts (id) ON DELETE RESTRICT,
+	revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+	day date NOT NULL,
+	title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
+	body text NOT NULL CHECK (char_length(body) <= 10000),
+	tags text[] NOT NULL CHECK (cardinality(tags) <= 10),
+	bot_id text,
+	created_at timestamptz NOT NULL DEFAULT now(),
+	updated_at timestamptz NOT NULL DEFAULT now(),
+	CONSTRAINT lab_journal_entries_bot FOREIGN KEY (bot_id, owner_id) REFERENCES lab_bots (id, owner_id) ON DELETE SET NULL (bot_id)
+);
+CREATE INDEX lab_journal_entries_owner ON lab_journal_entries (owner_id, day, created_at, id)`,
 }
 
 // Migrate applies the pending versions atomically. Call with a dedicated migration role.
@@ -88,7 +106,9 @@ func (s *Store) CheckSchema(ctx context.Context) error {
 		to_regclass('lab_sessions') IS NOT NULL AND
 		to_regclass('lab_sessions_expiry') IS NOT NULL AND
 		to_regclass('lab_bots') IS NOT NULL AND
-		to_regclass('lab_bots_owner') IS NOT NULL`).Scan(&complete)
+		to_regclass('lab_bots_owner') IS NOT NULL AND
+		to_regclass('lab_journal_entries') IS NOT NULL AND
+		to_regclass('lab_journal_entries_owner') IS NOT NULL`).Scan(&complete)
 	if err != nil {
 		return fmt.Errorf("check schema tables: %w", err)
 	}

@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ErrRevisionConflict reports an update based on an outdated bot.
-var ErrRevisionConflict = errors.New("bot changed since it was read")
+// ErrRevisionConflict reports an update based on an outdated copy.
+var ErrRevisionConflict = errors.New("resource changed since it was read")
 
 const botColumns = `id,owner_id,revision,name,mode,market,capital_usd::text,strategy,risk,created_at,updated_at`
 

@@ -46,18 +46,19 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
-// Permission is an action on a kind of resource. Access to a specific bot also requires owning it.
+// Permission is an action on a kind of resource. Access to a specific bot or note also requires owning it.
 type Permission int
 
 const (
 	ManageBots Permission = iota + 1
 	ManageAccounts
+	ManageJournal
 )
 
 // Can denies unknown roles and permissions.
 func (s Session) Can(permission Permission) bool {
 	switch permission {
-	case ManageBots:
+	case ManageBots, ManageJournal:
 		return s.Role == store.RoleUser || s.Role == store.RoleAdmin
 	case ManageAccounts:
 		return s.Role == store.RoleAdmin

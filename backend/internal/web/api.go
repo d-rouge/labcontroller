@@ -26,6 +26,7 @@ import (
 const (
 	loginPath   = "/api/auth/login"
 	logoutPath  = "/api/auth/logout"
+	journalPath = "/api/journal/"
 	maxBodySize = 1 << 20
 )
 
@@ -282,7 +283,11 @@ func readBody(w http.ResponseWriter, r *http.Request) int {
 	if safeMethod(r.Method) || r.URL.Path == logoutPath || r.ContentLength == 0 {
 		return rejectBody(w, r)
 	}
-	return readJSONBody(w, r, maxJSONBodySize, unambiguousJSON)
+	limit := int64(maxJSONBodySize)
+	if strings.HasPrefix(r.URL.Path, journalPath) {
+		limit = maxJournalBodySize
+	}
+	return readJSONBody(w, r, limit, unambiguousJSON)
 }
 
 func rejectBody(w http.ResponseWriter, r *http.Request) int {

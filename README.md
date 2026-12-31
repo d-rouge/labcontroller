@@ -12,13 +12,16 @@ LabController is the control plane for the trading system. Sign in with a userna
 | `GET /api/auth/session` | Valid session | Verifies the account and returns the expiry and a non-secret identifier for partitioning browser data in memory. |
 | `POST /api/auth/logout` | Valid session and trusted origin | Revokes the database session and expires the cookie. |
 | `GET`, `POST /api/bots`, `GET`, `PUT /api/bots/{botId}` | `user` or `admin` role, own bots only | Lists, saves, reads and changes bot configurations. A bot of another account returns the same `404` as a missing one. |
+| `GET`, `POST /api/journal/entries`, `GET`, `PUT`, `DELETE /api/journal/entries/{entryId}` | `user` or `admin` role, own notes only | Lists and filters, saves, reads, changes and deletes journal notes. A note of another account returns the same `404` as a missing one. |
 | `GET`, `POST /api/accounts`, `PATCH /api/accounts/{accountId}` | `admin` role | Lists and creates accounts, and suspends or reactivates them. |
 
-An account has one of two roles. A `user` manages only their own bots. An `admin` does the same and also manages accounts, without access to other accounts' bots. The server takes the owner from the session and never from the request. Operations without a declared permission are denied.
+An account has one of two roles. A `user` manages only their own bots and journal. An `admin` does the same and also manages accounts, without access to other accounts' bots or notes. The server takes the owner from the session and never from the request. Operations without a declared permission are denied.
 
 Bots are saved configurations for paper trading with the EMA/ATR strategy. Each one carries the limits its owner chose: risk per trade, maximum daily loss, maximum drawdown, trades per day and leverage. Users list, create and edit their bots from the Bot page. Nothing starts bots yet. Each update must carry the revision it is based on, and an outdated one returns `409`. There are no screens for accounts yet.
 
-The server checks access before invoking the route handler. The [OpenAPI contract](api/openapi.yaml) applies session-cookie security by default and sets `security: []` on login. New API operations inherit that protection and must also check permissions for their action and resource. API errors use `application/problem+json`. The SPA routes `/login` and `/dashboard` serve a generic HTML shell. The dashboard renders after the server verifies the session.
+A journal note has a day, a title, plain text and up to 10 tags, and can refer to one of its owner's bots. Notes cannot refer to a single trade yet, because bots do not publish their trades. The reference will build on the bot that a note already names.
+
+The server checks access before invoking the route handler. The [OpenAPI contract](api/openapi.yaml) applies session-cookie security by default and sets `security: []` on login. New API operations inherit that protection and must also check permissions for their action and resource. API errors use `application/problem+json`. SPA routes such as `/login`, `/dashboard` and `/journal` serve a generic HTML shell. Protected screens render after the server verifies the session.
 
 ## Configuration
 
@@ -36,7 +39,7 @@ Use Go 1.27.5, Node.js 24.22.1, npm 11.19.1, and PostgreSQL 17. The backend uses
 | `SPA_DIR` | Path to the Vite build. Required in production. |
 | `SESSION_IDLE`, `SESSION_ABSOLUTE` | Idle and absolute session limits. Defaults are `30m` and `8h`. |
 
-When `DATABASE_MIGRATION_URL` is provided, the API connects with that separate identity, applies pending migrations, closes the migration connection and verifies the schema before accepting requests. A failure prevents startup. Both URLs must identify the same host, port, database and effective schema. Without this variable, the API checks the existing schema and does not apply migrations. The migration role needs permission to create schema objects. Configure its default privileges so newly created objects are accessible to the other roles: the runtime role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `active` column on `lab_accounts`, SELECT, INSERT and UPDATE on `lab_bots`, and SELECT, INSERT, UPDATE and DELETE on `lab_sessions`; the account role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `role` column on `lab_accounts`, and SELECT and DELETE on `lab_sessions`. Grant schema USAGE to both roles. PostgreSQL default privileges cannot cover single columns, so grant those two after the migration that creates them, with your role names:
+When `DATABASE_MIGRATION_URL` is provided, the API connects with that separate identity, applies pending migrations, closes the migration connection and verifies the schema before accepting requests. A failure prevents startup. Both URLs must identify the same host, port, database and effective schema. Without this variable, the API checks the existing schema and does not apply migrations. The migration role needs permission to create schema objects. Configure its default privileges so newly created objects are accessible to the other roles: the runtime role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `active` column on `lab_accounts`, SELECT, INSERT and UPDATE on `lab_bots`, and SELECT, INSERT, UPDATE and DELETE on `lab_journal_entries` and `lab_sessions`; the account role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `role` column on `lab_accounts`, and SELECT and DELETE on `lab_sessions`. Grant schema USAGE to both roles. PostgreSQL default privileges cannot cover single columns, so grant those two after the migration that creates them, with your role names:
 
 ```sql
 GRANT UPDATE (active) ON lab_accounts TO runtime_role;
@@ -47,9 +50,9 @@ Run `make migrate` separately when the deployment manages migrations outside the
 
 Create the first administrator with `account create <username> admin`. Without a role, the command creates a `user`. Administrators can then manage accounts through the API. `account set-role <username> <admin|user>` changes a role and signs the account out.
 
-Schema version 2 gives every existing account the `user` role. After upgrading, extend the grants above and promote an administrator with `account set-role`. Version 3 adds risk limits to bots. Bots saved before it get 0.5% risk per trade, 2% daily loss, 5% drawdown, 4 trades per day and leverage 1.
+Schema version 2 gives every existing account the `user` role. After upgrading, extend the grants above and promote an administrator with `account set-role`. Version 3 adds risk limits to bots. Bots saved before it get 0.5% risk per trade, 2% daily loss, 5% drawdown, 4 trades per day and leverage 1. Version 4 adds the journal, which needs its own grant for the runtime role.
 
-Usernames are case-insensitive, and passwords must contain at least 15 characters. PostgreSQL stores an Argon2id hash with a random salt. To revoke access, suspend the account: its sessions end at once and its bots are kept. PostgreSQL refuses to delete an account that owns bots. Sessions are bound to the account ID, so recreating the same username creates a separate identity. The server checks expiry on every request, and a bounded background task removes expired sessions. HTTPS session cookies use the `__Host-` prefix. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+Usernames are case-insensitive, and passwords must contain at least 15 characters. PostgreSQL stores an Argon2id hash with a random salt. To revoke access, suspend the account: its sessions end at once and its bots and notes are kept. PostgreSQL refuses to delete an account that owns bots or notes. Sessions are bound to the account ID, so recreating the same username creates a separate identity. The server checks expiry on every request, and a bounded background task removes expired sessions. HTTPS session cookies use the `__Host-` prefix. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
 Configure MFA at the trusted ingress before exposing the panel publicly. Serve the SPA and APIs on the same HTTPS origin and keep the Go listener private. The application limits login attempts per process. Configure ingress rate limiting when running multiple replicas.
 
@@ -74,7 +77,7 @@ printf '\n'
 export LABCONTROLLER_PASSWORD
 ```
 
-With these variables set, the server accepts only the configured account and keeps its Argon2id hash in memory. This account gets a new identity at each restart, so it cannot own bots or manage accounts: those operations return `403`. PostgreSQL stores the sessions. Sign in again after each restart.
+With these variables set, the server accepts only the configured account and keeps its Argon2id hash in memory. This account gets a new identity at each restart, so it cannot own bots or notes or manage accounts: those operations return `403`. PostgreSQL stores the sessions. Sign in again after each restart.
 
 To use database accounts, start the server with both login variables unset. After starting it for the first time, create the first account with `(cd backend && APP_MODE=development DATABASE_ACCOUNT_URL="$DATABASE_URL" go run ./cmd/account create operator admin)`.
 

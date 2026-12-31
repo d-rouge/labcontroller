@@ -17,7 +17,7 @@ export const zSession = z.object({
 export const zResourceId = z.string().regex(/^[0-9a-f]{32}$/);
 
 /**
- * Both roles manage their own bots. The admin role also manages accounts and gives no access to other accounts' bots.
+ * Both roles manage their own bots and journal. The admin role also manages accounts and gives no access to other accounts' bots or notes.
  */
 export const zRole = z.enum(['admin', 'user']);
 
@@ -114,6 +114,60 @@ export const zBotPage = z.object({
     next: zResourceId.optional()
 });
 
+/**
+ * Label chosen by the owner, without commas, control characters or surrounding spaces. Stored in lowercase.
+ */
+export const zJournalTag = z.string().min(1).max(32).regex(/^[^\x00-\x20\x7F,]([^\x00-\x1F\x7F,]*[^\x00-\x20\x7F,])?$/);
+
+/**
+ * One line without control characters or surrounding spaces.
+ */
+export const zJournalTitle = z.string().min(1).max(120).regex(/^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$/);
+
+export const zJournalContent = z.object({
+    day: z.iso.date(),
+    title: zJournalTitle,
+    text: z.string().max(10000).regex(/^[^\x00-\x08\x0B\x0C\x0E-\x1F\x7F]*$/),
+    tags: z.array(zJournalTag).max(10),
+    botId: zResourceId.optional()
+});
+
+export const zJournalUpdate = z.object({
+    revision: z.int().gte(1),
+    content: zJournalContent
+});
+
+export const zJournalBot = z.object({
+    id: zResourceId,
+    name: z.string()
+});
+
+export const zJournalEntry = z.object({
+    id: zResourceId,
+    revision: z.int().gte(1),
+    day: z.iso.date(),
+    title: z.string(),
+    text: z.string(),
+    tags: z.array(z.string()),
+    bot: zJournalBot.optional(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zJournalSummary = z.object({
+    id: zResourceId,
+    day: z.iso.date(),
+    title: z.string(),
+    excerpt: z.string(),
+    tags: z.array(z.string()),
+    bot: zJournalBot.optional()
+});
+
+export const zJournalPage = z.object({
+    items: z.array(zJournalSummary).max(100),
+    next: zResourceId.optional()
+});
+
 export const zProblem = z.object({
     type: z.string(),
     title: z.string(),
@@ -146,6 +200,8 @@ export const zAfter = zResourceId;
 export const zBotId = zResourceId;
 
 export const zAccountId = zResourceId;
+
+export const zEntryId = zResourceId;
 
 export const zLoginBody = zLoginCredentialsWritable;
 
@@ -228,3 +284,54 @@ export const zUpdateAccountPath = z.object({
  * Account updated.
  */
 export const zUpdateAccountResponse = zAccount;
+
+export const zListJournalEntriesQuery = z.object({
+    limit: z.int().gte(1).lte(100).optional().default(50),
+    after: zResourceId.optional(),
+    text: z.string().min(1).max(100).regex(/^[^\x00]*$/).optional(),
+    tag: zJournalTag.optional(),
+    botId: zResourceId.optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional()
+});
+
+/**
+ * One page of notes.
+ */
+export const zListJournalEntriesResponse = zJournalPage;
+
+export const zCreateJournalEntryBody = zJournalContent;
+
+/**
+ * Note saved.
+ */
+export const zCreateJournalEntryResponse = zJournalEntry;
+
+export const zDeleteJournalEntryPath = z.object({
+    entryId: zResourceId
+});
+
+/**
+ * Note deleted. The response has no content.
+ */
+export const zDeleteJournalEntryResponse = z.void();
+
+export const zGetJournalEntryPath = z.object({
+    entryId: zResourceId
+});
+
+/**
+ * The note.
+ */
+export const zGetJournalEntryResponse = zJournalEntry;
+
+export const zUpdateJournalEntryBody = zJournalUpdate;
+
+export const zUpdateJournalEntryPath = z.object({
+    entryId: zResourceId
+});
+
+/**
+ * Note updated. The revision has increased by one.
+ */
+export const zUpdateJournalEntryResponse = zJournalEntry;

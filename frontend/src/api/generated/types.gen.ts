@@ -28,7 +28,7 @@ export type Session = {
 export type ResourceId = string;
 
 /**
- * Both roles manage their own bots. The admin role also manages accounts and gives no access to other accounts' bots.
+ * Both roles manage their own bots and journal. The admin role also manages accounts and gives no access to other accounts' bots or notes.
  */
 export type Role = 'admin' | 'user';
 
@@ -162,6 +162,88 @@ export type BotPage = {
     next?: ResourceId;
 };
 
+/**
+ * Label chosen by the owner, without commas, control characters or surrounding spaces. Stored in lowercase.
+ */
+export type JournalTag = string;
+
+/**
+ * One line without control characters or surrounding spaces.
+ */
+export type JournalTitle = string;
+
+export type JournalContent = {
+    /**
+     * Calendar day the note is about, in the owner's own time zone. Days outside 2000 to 2099 fail with the code
+     * invalid_day.
+     *
+     */
+    day: string;
+    title: JournalTitle;
+    /**
+     * Plain text, which can be empty. Clients must not render it as HTML.
+     */
+    text: string;
+    /**
+     * Repeated tags are saved once.
+     */
+    tags: Array<JournalTag>;
+    /**
+     * Bot the note is about. It must belong to the caller, otherwise the request fails with the code invalid_bot.
+     * Omit it for a general note. Notes cannot refer to a single trade yet.
+     *
+     */
+    botId?: ResourceId;
+};
+
+export type JournalUpdate = {
+    /**
+     * The revision the change is based on.
+     */
+    revision: number;
+    content: JournalContent;
+};
+
+export type JournalBot = {
+    id: ResourceId;
+    /**
+     * Current name of the bot.
+     */
+    name: string;
+};
+
+export type JournalEntry = {
+    id: ResourceId;
+    revision: number;
+    day: string;
+    title: string;
+    text: string;
+    tags: Array<string>;
+    bot?: JournalBot;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type JournalSummary = {
+    id: ResourceId;
+    day: string;
+    title: string;
+    /**
+     * The first 280 characters of the text.
+     */
+    excerpt: string;
+    tags: Array<string>;
+    bot?: JournalBot;
+};
+
+export type JournalPage = {
+    items: Array<JournalSummary>;
+    /**
+     * Pass as after to read the next page. Absent on the last page.
+     */
+    next?: ResourceId;
+};
+
 export type Problem = {
     type: string;
     title: string;
@@ -200,6 +282,8 @@ export type After = ResourceId;
 export type BotId = ResourceId;
 
 export type AccountId = ResourceId;
+
+export type EntryId = ResourceId;
 
 export type LoginData = {
     body: LoginCredentialsWritable;
@@ -722,3 +806,281 @@ export type UpdateAccountResponses = {
 };
 
 export type UpdateAccountResponse = UpdateAccountResponses[keyof UpdateAccountResponses];
+
+export type ListJournalEntriesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Maximum number of items to return.
+         */
+        limit?: number;
+        /**
+         * The next value of the previous page. An ID that is not in the list returns an empty page.
+         */
+        after?: ResourceId;
+        /**
+         * Words to find in the title or the text, as written and ignoring case.
+         */
+        text?: string;
+        tag?: JournalTag;
+        botId?: ResourceId;
+        /**
+         * First day to include.
+         */
+        from?: string;
+        /**
+         * Last day to include.
+         */
+        to?: string;
+    };
+    url: '/api/journal/entries';
+};
+
+export type ListJournalEntriesErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ListJournalEntriesError = ListJournalEntriesErrors[keyof ListJournalEntriesErrors];
+
+export type ListJournalEntriesResponses = {
+    /**
+     * One page of notes.
+     */
+    200: JournalPage;
+};
+
+export type ListJournalEntriesResponse = ListJournalEntriesResponses[keyof ListJournalEntriesResponses];
+
+export type CreateJournalEntryData = {
+    body: JournalContent;
+    path?: never;
+    query?: never;
+    url: '/api/journal/entries';
+};
+
+export type CreateJournalEntryErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type CreateJournalEntryError = CreateJournalEntryErrors[keyof CreateJournalEntryErrors];
+
+export type CreateJournalEntryResponses = {
+    /**
+     * Note saved.
+     */
+    201: JournalEntry;
+};
+
+export type CreateJournalEntryResponse = CreateJournalEntryResponses[keyof CreateJournalEntryResponses];
+
+export type DeleteJournalEntryData = {
+    body?: never;
+    path: {
+        entryId: ResourceId;
+    };
+    query?: never;
+    url: '/api/journal/entries/{entryId}';
+};
+
+export type DeleteJournalEntryErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type DeleteJournalEntryError = DeleteJournalEntryErrors[keyof DeleteJournalEntryErrors];
+
+export type DeleteJournalEntryResponses = {
+    /**
+     * Note deleted. The response has no content.
+     */
+    204: void;
+};
+
+export type DeleteJournalEntryResponse = DeleteJournalEntryResponses[keyof DeleteJournalEntryResponses];
+
+export type GetJournalEntryData = {
+    body?: never;
+    path: {
+        entryId: ResourceId;
+    };
+    query?: never;
+    url: '/api/journal/entries/{entryId}';
+};
+
+export type GetJournalEntryErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetJournalEntryError = GetJournalEntryErrors[keyof GetJournalEntryErrors];
+
+export type GetJournalEntryResponses = {
+    /**
+     * The note.
+     */
+    200: JournalEntry;
+};
+
+export type GetJournalEntryResponse = GetJournalEntryResponses[keyof GetJournalEntryResponses];
+
+export type UpdateJournalEntryData = {
+    body: JournalUpdate;
+    path: {
+        entryId: ResourceId;
+    };
+    query?: never;
+    url: '/api/journal/entries/{entryId}';
+};
+
+export type UpdateJournalEntryErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type UpdateJournalEntryError = UpdateJournalEntryErrors[keyof UpdateJournalEntryErrors];
+
+export type UpdateJournalEntryResponses = {
+    /**
+     * Note updated. The revision has increased by one.
+     */
+    200: JournalEntry;
+};
+
+export type UpdateJournalEntryResponse = UpdateJournalEntryResponses[keyof UpdateJournalEntryResponses];

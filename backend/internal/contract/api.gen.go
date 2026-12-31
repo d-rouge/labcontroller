@@ -20,6 +20,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for BotMode.
@@ -111,7 +112,7 @@ type Account struct {
 	// Id Opaque identifier assigned by the server.
 	Id ResourceId `json:"id"`
 
-	// Role Both roles manage their own bots. The admin role also manages accounts and gives no access to other accounts' bots.
+	// Role Both roles manage their own bots and journal. The admin role also manages accounts and gives no access to other accounts' bots or notes.
 	Role     Role   `json:"role"`
 	Username string `json:"username"`
 }
@@ -221,6 +222,86 @@ type EmaAtrStrategy struct {
 // EmaAtrStrategyKind defines model for EmaAtrStrategy.Kind.
 type EmaAtrStrategyKind string
 
+// JournalBot defines model for JournalBot.
+type JournalBot struct {
+	// Id Opaque identifier assigned by the server.
+	Id ResourceId `json:"id"`
+
+	// Name Current name of the bot.
+	Name string `json:"name"`
+}
+
+// JournalContent defines model for JournalContent.
+type JournalContent struct {
+	// BotId Bot the note is about. It must belong to the caller, otherwise the request fails with the code invalid_bot.
+	// Omit it for a general note. Notes cannot refer to a single trade yet.
+	BotId *ResourceId `json:"botId,omitempty"`
+
+	// Day Calendar day the note is about, in the owner's own time zone. Days outside 2000 to 2099 fail with the code
+	// invalid_day.
+	Day openapi_types.Date `json:"day"`
+
+	// Tags Repeated tags are saved once.
+	Tags []JournalTag `json:"tags"`
+
+	// Text Plain text, which can be empty. Clients must not render it as HTML.
+	Text string `json:"text"`
+
+	// Title One line without control characters or surrounding spaces.
+	Title JournalTitle `json:"title"`
+}
+
+// JournalEntry defines model for JournalEntry.
+type JournalEntry struct {
+	Bot       *JournalBot        `json:"bot,omitempty"`
+	CreatedAt time.Time          `json:"createdAt"`
+	Day       openapi_types.Date `json:"day"`
+
+	// Id Opaque identifier assigned by the server.
+	Id        ResourceId `json:"id"`
+	Revision  int        `json:"revision"`
+	Tags      []string   `json:"tags"`
+	Text      string     `json:"text"`
+	Title     string     `json:"title"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+}
+
+// JournalPage defines model for JournalPage.
+type JournalPage struct {
+	Items []JournalSummary `json:"items"`
+
+	// Next Pass as after to read the next page. Absent on the last page.
+	Next *ResourceId `json:"next,omitempty"`
+}
+
+// JournalSummary defines model for JournalSummary.
+type JournalSummary struct {
+	Bot *JournalBot        `json:"bot,omitempty"`
+	Day openapi_types.Date `json:"day"`
+
+	// Excerpt The first 280 characters of the text.
+	Excerpt string `json:"excerpt"`
+
+	// Id Opaque identifier assigned by the server.
+	Id    ResourceId `json:"id"`
+	Tags  []string   `json:"tags"`
+	Title string     `json:"title"`
+}
+
+// JournalTag Label chosen by the owner, without commas, control characters or surrounding spaces. Stored in lowercase.
+type JournalTag = string
+
+// JournalTitle One line without control characters or surrounding spaces.
+type JournalTitle = string
+
+// JournalUpdate defines model for JournalUpdate.
+type JournalUpdate struct {
+	Content JournalContent `json:"content"`
+
+	// Revision The revision the change is based on.
+	Revision int `json:"revision"`
+}
+
 // LoginCredentials defines model for LoginCredentials.
 type LoginCredentials struct {
 	Password *string `json:"password,omitempty"`
@@ -233,7 +314,7 @@ type LoginCredentials struct {
 type NewAccount struct {
 	Password *string `json:"password,omitempty"`
 
-	// Role Both roles manage their own bots. The admin role also manages accounts and gives no access to other accounts' bots.
+	// Role Both roles manage their own bots and journal. The admin role also manages accounts and gives no access to other accounts' bots or notes.
 	Role Role `json:"role"`
 
 	// Username Case-insensitive local username, stored in lowercase.
@@ -252,7 +333,7 @@ type Problem struct {
 // ResourceId Opaque identifier assigned by the server.
 type ResourceId = string
 
-// Role Both roles manage their own bots. The admin role also manages accounts and gives no access to other accounts' bots.
+// Role Both roles manage their own bots and journal. The admin role also manages accounts and gives no access to other accounts' bots or notes.
 type Role string
 
 // Session defines model for Session.
@@ -276,6 +357,9 @@ type After = ResourceId
 // BotId Opaque identifier assigned by the server.
 type BotId = ResourceId
 
+// EntryId Opaque identifier assigned by the server.
+type EntryId = ResourceId
+
 // Limit defines model for Limit.
 type Limit = int
 
@@ -297,6 +381,26 @@ type ListBotsParams struct {
 	After *After `form:"after,omitempty" json:"after,omitempty"`
 }
 
+// ListJournalEntriesParams defines parameters for ListJournalEntries.
+type ListJournalEntriesParams struct {
+	// Limit Maximum number of items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// After The next value of the previous page. An ID that is not in the list returns an empty page.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Text Words to find in the title or the text, as written and ignoring case.
+	Text  *string     `form:"text,omitempty" json:"text,omitempty"`
+	Tag   *JournalTag `form:"tag,omitempty" json:"tag,omitempty"`
+	BotId *ResourceId `form:"botId,omitempty" json:"botId,omitempty"`
+
+	// From First day to include.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Last day to include.
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+}
+
 // CreateAccountJSONRequestBody defines body for CreateAccount for application/json ContentType.
 type CreateAccountJSONRequestBody = NewAccount
 
@@ -311,6 +415,12 @@ type CreateBotJSONRequestBody = BotSettings
 
 // UpdateBotJSONRequestBody defines body for UpdateBot for application/json ContentType.
 type UpdateBotJSONRequestBody = BotUpdate
+
+// CreateJournalEntryJSONRequestBody defines body for CreateJournalEntry for application/json ContentType.
+type CreateJournalEntryJSONRequestBody = JournalContent
+
+// UpdateJournalEntryJSONRequestBody defines body for UpdateJournalEntry for application/json ContentType.
+type UpdateJournalEntryJSONRequestBody = JournalUpdate
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -344,6 +454,21 @@ type ServerInterface interface {
 	// UpdateBot Replace the configuration of a bot owned by the signed-in account
 	// (PUT /api/bots/{botId})
 	UpdateBot(w http.ResponseWriter, r *http.Request, botId BotId)
+	// ListJournalEntries List the journal notes of the signed-in account
+	// (GET /api/journal/entries)
+	ListJournalEntries(w http.ResponseWriter, r *http.Request, params ListJournalEntriesParams)
+	// CreateJournalEntry Save a journal note owned by the signed-in account
+	// (POST /api/journal/entries)
+	CreateJournalEntry(w http.ResponseWriter, r *http.Request)
+	// DeleteJournalEntry Permanently delete a journal note owned by the signed-in account
+	// (DELETE /api/journal/entries/{entryId})
+	DeleteJournalEntry(w http.ResponseWriter, r *http.Request, entryId EntryId)
+	// GetJournalEntry Read a journal note owned by the signed-in account
+	// (GET /api/journal/entries/{entryId})
+	GetJournalEntry(w http.ResponseWriter, r *http.Request, entryId EntryId)
+	// UpdateJournalEntry Replace the content of a journal note owned by the signed-in account
+	// (PUT /api/journal/entries/{entryId})
+	UpdateJournalEntry(w http.ResponseWriter, r *http.Request, entryId EntryId)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -595,6 +720,209 @@ func (siw *ServerInterfaceWrapper) UpdateBot(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListJournalEntries operation middleware
+func (siw *ServerInterfaceWrapper) ListJournalEntries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListJournalEntriesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "text" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "text", r.URL.Query(), &params.Text, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "text"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "text", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tag", r.URL.Query(), &params.Tag, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "botId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "botId", r.URL.Query(), &params.BotId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "botId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "botId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListJournalEntries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateJournalEntry operation middleware
+func (siw *ServerInterfaceWrapper) CreateJournalEntry(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateJournalEntry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteJournalEntry operation middleware
+func (siw *ServerInterfaceWrapper) DeleteJournalEntry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entryId" -------------
+	var entryId EntryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entryId", r.PathValue("entryId"), &entryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteJournalEntry(w, r, entryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetJournalEntry operation middleware
+func (siw *ServerInterfaceWrapper) GetJournalEntry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entryId" -------------
+	var entryId EntryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entryId", r.PathValue("entryId"), &entryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetJournalEntry(w, r, entryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateJournalEntry operation middleware
+func (siw *ServerInterfaceWrapper) UpdateJournalEntry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entryId" -------------
+	var entryId EntryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entryId", r.PathValue("entryId"), &entryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateJournalEntry(w, r, entryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -725,6 +1053,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/accounts", wrapper.ListAccounts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/accounts", wrapper.CreateAccount)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/accounts/{accountId}", wrapper.UpdateAccount)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/journal/entries", wrapper.ListJournalEntries)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/journal/entries", wrapper.CreateJournalEntry)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/journal/entries/{entryId}", wrapper.DeleteJournalEntry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/journal/entries/{entryId}", wrapper.GetJournalEntry)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/journal/entries/{entryId}", wrapper.UpdateJournalEntry)
 
 	return m
 }
@@ -2025,6 +2358,640 @@ func (response UpdateBotdefaultApplicationProblemPlusJSONResponse) VisitUpdateBo
 	return err
 }
 
+type ListJournalEntriesRequestObject struct {
+	Params ListJournalEntriesParams
+}
+
+type ListJournalEntriesResponseObject interface {
+	VisitListJournalEntriesResponse(w http.ResponseWriter) error
+}
+
+type ListJournalEntries200JSONResponse JournalPage
+
+func (response ListJournalEntries200JSONResponse) VisitListJournalEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJournalEntries400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListJournalEntries400ApplicationProblemPlusJSONResponse) VisitListJournalEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJournalEntries401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListJournalEntries401ApplicationProblemPlusJSONResponse) VisitListJournalEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJournalEntries403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListJournalEntries403ApplicationProblemPlusJSONResponse) VisitListJournalEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJournalEntries413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListJournalEntries413ApplicationProblemPlusJSONResponse) VisitListJournalEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJournalEntries503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListJournalEntries503ApplicationProblemPlusJSONResponse) VisitListJournalEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJournalEntriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListJournalEntriesdefaultApplicationProblemPlusJSONResponse) VisitListJournalEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJournalEntryRequestObject struct {
+	Body *CreateJournalEntryJSONRequestBody
+}
+
+type CreateJournalEntryResponseObject interface {
+	VisitCreateJournalEntryResponse(w http.ResponseWriter) error
+}
+
+type CreateJournalEntry201JSONResponse JournalEntry
+
+func (response CreateJournalEntry201JSONResponse) VisitCreateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJournalEntry400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateJournalEntry400ApplicationProblemPlusJSONResponse) VisitCreateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJournalEntry401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateJournalEntry401ApplicationProblemPlusJSONResponse) VisitCreateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJournalEntry403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateJournalEntry403ApplicationProblemPlusJSONResponse) VisitCreateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJournalEntry413ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateJournalEntry413ApplicationProblemPlusJSONResponse) VisitCreateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJournalEntry415ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateJournalEntry415ApplicationProblemPlusJSONResponse) VisitCreateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJournalEntry503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateJournalEntry503ApplicationProblemPlusJSONResponse) VisitCreateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJournalEntrydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateJournalEntrydefaultApplicationProblemPlusJSONResponse) VisitCreateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJournalEntryRequestObject struct {
+	EntryId EntryId `json:"entryId"`
+}
+
+type DeleteJournalEntryResponseObject interface {
+	VisitDeleteJournalEntryResponse(w http.ResponseWriter) error
+}
+
+type DeleteJournalEntry204Response struct {
+}
+
+func (response DeleteJournalEntry204Response) VisitDeleteJournalEntryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteJournalEntry400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteJournalEntry400ApplicationProblemPlusJSONResponse) VisitDeleteJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJournalEntry401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteJournalEntry401ApplicationProblemPlusJSONResponse) VisitDeleteJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJournalEntry403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteJournalEntry403ApplicationProblemPlusJSONResponse) VisitDeleteJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJournalEntry404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteJournalEntry404ApplicationProblemPlusJSONResponse) VisitDeleteJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJournalEntry413ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteJournalEntry413ApplicationProblemPlusJSONResponse) VisitDeleteJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJournalEntry503ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteJournalEntry503ApplicationProblemPlusJSONResponse) VisitDeleteJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJournalEntrydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteJournalEntrydefaultApplicationProblemPlusJSONResponse) VisitDeleteJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJournalEntryRequestObject struct {
+	EntryId EntryId `json:"entryId"`
+}
+
+type GetJournalEntryResponseObject interface {
+	VisitGetJournalEntryResponse(w http.ResponseWriter) error
+}
+
+type GetJournalEntry200JSONResponse JournalEntry
+
+func (response GetJournalEntry200JSONResponse) VisitGetJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJournalEntry400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetJournalEntry400ApplicationProblemPlusJSONResponse) VisitGetJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJournalEntry401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetJournalEntry401ApplicationProblemPlusJSONResponse) VisitGetJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJournalEntry403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetJournalEntry403ApplicationProblemPlusJSONResponse) VisitGetJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJournalEntry404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetJournalEntry404ApplicationProblemPlusJSONResponse) VisitGetJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJournalEntry413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetJournalEntry413ApplicationProblemPlusJSONResponse) VisitGetJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJournalEntry503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetJournalEntry503ApplicationProblemPlusJSONResponse) VisitGetJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJournalEntrydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetJournalEntrydefaultApplicationProblemPlusJSONResponse) VisitGetJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntryRequestObject struct {
+	EntryId EntryId `json:"entryId"`
+	Body    *UpdateJournalEntryJSONRequestBody
+}
+
+type UpdateJournalEntryResponseObject interface {
+	VisitUpdateJournalEntryResponse(w http.ResponseWriter) error
+}
+
+type UpdateJournalEntry200JSONResponse JournalEntry
+
+func (response UpdateJournalEntry200JSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntry400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateJournalEntry400ApplicationProblemPlusJSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntry401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateJournalEntry401ApplicationProblemPlusJSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntry403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateJournalEntry403ApplicationProblemPlusJSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntry404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateJournalEntry404ApplicationProblemPlusJSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntry409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateJournalEntry409ApplicationProblemPlusJSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntry413ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateJournalEntry413ApplicationProblemPlusJSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntry415ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateJournalEntry415ApplicationProblemPlusJSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntry503ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateJournalEntry503ApplicationProblemPlusJSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJournalEntrydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateJournalEntrydefaultApplicationProblemPlusJSONResponse) VisitUpdateJournalEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAccounts List local accounts
@@ -2057,6 +3024,21 @@ type StrictServerInterface interface {
 	// UpdateBot Replace the configuration of a bot owned by the signed-in account
 	// (PUT /api/bots/{botId})
 	UpdateBot(ctx context.Context, request UpdateBotRequestObject) (UpdateBotResponseObject, error)
+	// ListJournalEntries List the journal notes of the signed-in account
+	// (GET /api/journal/entries)
+	ListJournalEntries(ctx context.Context, request ListJournalEntriesRequestObject) (ListJournalEntriesResponseObject, error)
+	// CreateJournalEntry Save a journal note owned by the signed-in account
+	// (POST /api/journal/entries)
+	CreateJournalEntry(ctx context.Context, request CreateJournalEntryRequestObject) (CreateJournalEntryResponseObject, error)
+	// DeleteJournalEntry Permanently delete a journal note owned by the signed-in account
+	// (DELETE /api/journal/entries/{entryId})
+	DeleteJournalEntry(ctx context.Context, request DeleteJournalEntryRequestObject) (DeleteJournalEntryResponseObject, error)
+	// GetJournalEntry Read a journal note owned by the signed-in account
+	// (GET /api/journal/entries/{entryId})
+	GetJournalEntry(ctx context.Context, request GetJournalEntryRequestObject) (GetJournalEntryResponseObject, error)
+	// UpdateJournalEntry Replace the content of a journal note owned by the signed-in account
+	// (PUT /api/journal/entries/{entryId})
+	UpdateJournalEntry(ctx context.Context, request UpdateJournalEntryRequestObject) (UpdateJournalEntryResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -2386,69 +3368,227 @@ func (sh *strictHandler) UpdateBot(w http.ResponseWriter, r *http.Request, botId
 	}
 }
 
+// ListJournalEntries operation middleware
+func (sh *strictHandler) ListJournalEntries(w http.ResponseWriter, r *http.Request, params ListJournalEntriesParams) {
+	var request ListJournalEntriesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListJournalEntries(ctx, request.(ListJournalEntriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListJournalEntries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListJournalEntriesResponseObject); ok {
+		if err := validResponse.VisitListJournalEntriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateJournalEntry operation middleware
+func (sh *strictHandler) CreateJournalEntry(w http.ResponseWriter, r *http.Request) {
+	var request CreateJournalEntryRequestObject
+
+	var body CreateJournalEntryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateJournalEntry(ctx, request.(CreateJournalEntryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateJournalEntry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateJournalEntryResponseObject); ok {
+		if err := validResponse.VisitCreateJournalEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteJournalEntry operation middleware
+func (sh *strictHandler) DeleteJournalEntry(w http.ResponseWriter, r *http.Request, entryId EntryId) {
+	var request DeleteJournalEntryRequestObject
+
+	request.EntryId = entryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteJournalEntry(ctx, request.(DeleteJournalEntryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteJournalEntry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteJournalEntryResponseObject); ok {
+		if err := validResponse.VisitDeleteJournalEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetJournalEntry operation middleware
+func (sh *strictHandler) GetJournalEntry(w http.ResponseWriter, r *http.Request, entryId EntryId) {
+	var request GetJournalEntryRequestObject
+
+	request.EntryId = entryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetJournalEntry(ctx, request.(GetJournalEntryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetJournalEntry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetJournalEntryResponseObject); ok {
+		if err := validResponse.VisitGetJournalEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateJournalEntry operation middleware
+func (sh *strictHandler) UpdateJournalEntry(w http.ResponseWriter, r *http.Request, entryId EntryId) {
+	var request UpdateJournalEntryRequestObject
+
+	request.EntryId = entryId
+
+	var body UpdateJournalEntryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateJournalEntry(ctx, request.(UpdateJournalEntryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateJournalEntry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateJournalEntryResponseObject); ok {
+		if err := validResponse.VisitUpdateJournalEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"SN0fGKlzdElssHHw2CwPW7i79uFmejP95wA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

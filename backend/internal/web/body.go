@@ -13,7 +13,9 @@ import (
 
 const (
 	maxJSONBodySize = 16 << 10
-	maxJSONDepth    = 8
+	// A note can hold 10,000 characters of up to four bytes.
+	maxJournalBodySize = 64 << 10
+	maxJSONDepth       = 8
 )
 
 // readJSONBody bounds and checks the body, then restores it for the contract validator.

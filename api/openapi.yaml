@@ -5,7 +5,7 @@ info:
   description: |
     All operations require a valid session and an active local account by default.
     The public operation is password sign-in.
-    Operations on bots and accounts also require a permission granted by the account role.
+    Operations on bots, journal notes and accounts also require a permission granted by the account role.
     The development environment account has no role, so those operations return 403 for it.
     Every response under /api uses Cache-Control no-store.
 security:
@@ -233,6 +233,133 @@ paths:
         '415': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/journal/entries:
+    get:
+      operationId: listJournalEntries
+      summary: List the journal notes of the signed-in account
+      description: |
+        Ordered from the most recent day, then from the last created. Returns only notes owned by the caller, whatever
+        their role. Filters combine: a note must match all of them. Items carry an excerpt instead of the whole text.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/After'}
+        - name: text
+          in: query
+          description: Words to find in the title or the text, as written and ignoring case.
+          schema: {type: string, minLength: 1, maxLength: 100, pattern: '^[^\x00]*$'}
+        - name: tag
+          in: query
+          schema: {$ref: '#/components/schemas/JournalTag'}
+        - name: botId
+          in: query
+          schema: {$ref: '#/components/schemas/ResourceId'}
+        - name: from
+          in: query
+          description: First day to include.
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          description: Last day to include.
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: One page of notes.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/JournalPage'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: createJournalEntry
+      summary: Save a journal note owned by the signed-in account
+      description: |
+        Requires the configured browser origin. Accepts at most 64 KiB of JSON. The server assigns the ID and the owner.
+        Not idempotent: repeating the request creates another note, so clients must not retry it automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/JournalContent'}
+      responses:
+        '201':
+          description: Note saved.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/JournalEntry'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/journal/entries/{entryId}:
+    parameters:
+      - {$ref: '#/components/parameters/EntryId'}
+    get:
+      operationId: getJournalEntry
+      summary: Read a journal note owned by the signed-in account
+      description: A note owned by another account returns the same 404 as a note that does not exist.
+      responses:
+        '200':
+          description: The note.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/JournalEntry'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      operationId: updateJournalEntry
+      summary: Replace the content of a journal note owned by the signed-in account
+      description: |
+        Requires the configured browser origin. Accepts at most 64 KiB of JSON.
+        The revision must match the stored one, otherwise the request fails with 409 and changes nothing.
+        A note owned by another account returns the same 404 as a note that does not exist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/JournalUpdate'}
+      responses:
+        '200':
+          description: Note updated. The revision has increased by one.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/JournalEntry'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteJournalEntry
+      summary: Permanently delete a journal note owned by the signed-in account
+      description: |
+        Requires the configured browser origin. Deleting a note again returns 404.
+        A note owned by another account returns the same 404 as a note that does not exist.
+      responses:
+        '204':
+          description: Note deleted. The response has no content.
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   parameters:
     Limit:
@@ -252,6 +379,11 @@ components:
       schema: {$ref: '#/components/schemas/ResourceId'}
     AccountId:
       name: accountId
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ResourceId'}
+    EntryId:
+      name: entryId
       in: path
       required: true
       schema: {$ref: '#/components/schemas/ResourceId'}
@@ -305,7 +437,7 @@ components:
     Role:
       type: string
       enum: [admin, user]
-      description: Both roles manage their own bots. The admin role also manages accounts and gives no access to other accounts' bots.
+      description: Both roles manage their own bots and journal. The admin role also manages accounts and gives no access to other accounts' bots or notes.
     Account:
       type: object
       additionalProperties: false
@@ -469,6 +601,100 @@ components:
           type: array
           maxItems: 100
           items: {$ref: '#/components/schemas/Bot'}
+        next:
+          allOf: [{$ref: '#/components/schemas/ResourceId'}]
+          description: Pass as after to read the next page. Absent on the last page.
+    JournalTag:
+      type: string
+      minLength: 1
+      maxLength: 32
+      pattern: '^[^\x00-\x20\x7F,]([^\x00-\x1F\x7F,]*[^\x00-\x20\x7F,])?$'
+      description: Label chosen by the owner, without commas, control characters or surrounding spaces. Stored in lowercase.
+    JournalTitle:
+      type: string
+      minLength: 1
+      maxLength: 120
+      pattern: '^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$'
+      description: One line without control characters or surrounding spaces.
+    JournalContent:
+      type: object
+      additionalProperties: false
+      required: [day, title, text, tags]
+      properties:
+        day:
+          type: string
+          format: date
+          description: |
+            Calendar day the note is about, in the owner's own time zone. Days outside 2000 to 2099 fail with the code
+            invalid_day.
+        title: {$ref: '#/components/schemas/JournalTitle'}
+        text:
+          type: string
+          maxLength: 10000
+          pattern: '^[^\x00-\x08\x0B\x0C\x0E-\x1F\x7F]*$'
+          description: Plain text, which can be empty. Clients must not render it as HTML.
+        tags:
+          type: array
+          maxItems: 10
+          items: {$ref: '#/components/schemas/JournalTag'}
+          description: Repeated tags are saved once.
+        botId:
+          allOf: [{$ref: '#/components/schemas/ResourceId'}]
+          description: |
+            Bot the note is about. It must belong to the caller, otherwise the request fails with the code invalid_bot.
+            Omit it for a general note. Notes cannot refer to a single trade yet.
+    JournalUpdate:
+      type: object
+      additionalProperties: false
+      required: [revision, content]
+      properties:
+        revision: {type: integer, minimum: 1, description: The revision the change is based on.}
+        content: {$ref: '#/components/schemas/JournalContent'}
+    JournalBot:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {$ref: '#/components/schemas/ResourceId'}
+        name: {type: string, description: Current name of the bot.}
+    JournalEntry:
+      type: object
+      additionalProperties: false
+      required: [id, revision, day, title, text, tags, createdAt, updatedAt]
+      properties:
+        id: {$ref: '#/components/schemas/ResourceId'}
+        revision: {type: integer, minimum: 1}
+        day: {type: string, format: date}
+        title: {type: string}
+        text: {type: string}
+        tags:
+          type: array
+          items: {type: string}
+        bot: {$ref: '#/components/schemas/JournalBot'}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    JournalSummary:
+      type: object
+      additionalProperties: false
+      required: [id, day, title, excerpt, tags]
+      properties:
+        id: {$ref: '#/components/schemas/ResourceId'}
+        day: {type: string, format: date}
+        title: {type: string}
+        excerpt: {type: string, description: The first 280 characters of the text.}
+        tags:
+          type: array
+          items: {type: string}
+        bot: {$ref: '#/components/schemas/JournalBot'}
+    JournalPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/JournalSummary'}
         next:
           allOf: [{$ref: '#/components/schemas/ResourceId'}]
           description: Pass as after to read the next page. Absent on the last page.

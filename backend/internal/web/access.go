@@ -23,13 +23,18 @@ func (e apiError) Error() string { return e.code }
 var sessionOnly = map[string]bool{"Login": true, "GetSession": true, "Logout": true}
 
 var permissions = map[string]auth.Permission{
-	"ListBots":      auth.ManageBots,
-	"CreateBot":     auth.ManageBots,
-	"GetBot":        auth.ManageBots,
-	"UpdateBot":     auth.ManageBots,
-	"ListAccounts":  auth.ManageAccounts,
-	"CreateAccount": auth.ManageAccounts,
-	"UpdateAccount": auth.ManageAccounts,
+	"ListBots":           auth.ManageBots,
+	"CreateBot":          auth.ManageBots,
+	"GetBot":             auth.ManageBots,
+	"UpdateBot":          auth.ManageBots,
+	"ListJournalEntries": auth.ManageJournal,
+	"CreateJournalEntry": auth.ManageJournal,
+	"GetJournalEntry":    auth.ManageJournal,
+	"UpdateJournalEntry": auth.ManageJournal,
+	"DeleteJournalEntry": auth.ManageJournal,
+	"ListAccounts":       auth.ManageAccounts,
+	"CreateAccount":      auth.ManageAccounts,
+	"UpdateAccount":      auth.ManageAccounts,
 }
 
 // authorize denies operations that are missing from both maps.

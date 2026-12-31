@@ -210,5 +210,7 @@ func TestEnvironmentAccountOwnsNothing(t *testing.T) {
 	cookie := h.login(t, "envoperator")
 	assertProblem(t, h.send("GET", "/api/bots", "", cookie), 403, "permission_denied")
 	assertProblem(t, h.send("POST", "/api/bots", botJSON, cookie), 403, "permission_denied")
+	assertProblem(t, h.send("GET", "/api/journal/entries", "", cookie), 403, "permission_denied")
+	assertProblem(t, h.send("POST", "/api/journal/entries", noteJSON, cookie), 403, "permission_denied")
 	assertProblem(t, h.send("GET", "/api/accounts", "", cookie), 403, "permission_denied")
 }

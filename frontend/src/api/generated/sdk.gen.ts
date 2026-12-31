@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, GetBotData, GetBotErrors, GetBotResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses } from './types.gen';
+import type { CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetBotData, GetBotErrors, GetBotResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -184,6 +184,98 @@ export const updateAccount = <ThrowOnError extends boolean = false>(options: Opt
             type: 'apiKey'
         }],
     url: '/api/accounts/{accountId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List the journal notes of the signed-in account
+ *
+ * Ordered from the most recent day, then from the last created. Returns only notes owned by the caller, whatever
+ * their role. Filters combine: a note must match all of them. Items carry an excerpt instead of the whole text.
+ *
+ */
+export const listJournalEntries = <ThrowOnError extends boolean = false>(options?: Options<ListJournalEntriesData, ThrowOnError>): RequestResult<ListJournalEntriesResponses, ListJournalEntriesErrors, ThrowOnError> => (options?.client ?? client).get<ListJournalEntriesResponses, ListJournalEntriesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/journal/entries',
+    ...options
+});
+
+/**
+ * Save a journal note owned by the signed-in account
+ *
+ * Requires the configured browser origin. Accepts at most 64 KiB of JSON. The server assigns the ID and the owner.
+ * Not idempotent: repeating the request creates another note, so clients must not retry it automatically.
+ *
+ */
+export const createJournalEntry = <ThrowOnError extends boolean = false>(options: Options<CreateJournalEntryData, ThrowOnError>): RequestResult<CreateJournalEntryResponses, CreateJournalEntryErrors, ThrowOnError> => (options.client ?? client).post<CreateJournalEntryResponses, CreateJournalEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/journal/entries',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Permanently delete a journal note owned by the signed-in account
+ *
+ * Requires the configured browser origin. Deleting a note again returns 404.
+ * A note owned by another account returns the same 404 as a note that does not exist.
+ *
+ */
+export const deleteJournalEntry = <ThrowOnError extends boolean = false>(options: Options<DeleteJournalEntryData, ThrowOnError>): RequestResult<DeleteJournalEntryResponses, DeleteJournalEntryErrors, ThrowOnError> => (options.client ?? client).delete<DeleteJournalEntryResponses, DeleteJournalEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/journal/entries/{entryId}',
+    ...options
+});
+
+/**
+ * Read a journal note owned by the signed-in account
+ *
+ * A note owned by another account returns the same 404 as a note that does not exist.
+ */
+export const getJournalEntry = <ThrowOnError extends boolean = false>(options: Options<GetJournalEntryData, ThrowOnError>): RequestResult<GetJournalEntryResponses, GetJournalEntryErrors, ThrowOnError> => (options.client ?? client).get<GetJournalEntryResponses, GetJournalEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/journal/entries/{entryId}',
+    ...options
+});
+
+/**
+ * Replace the content of a journal note owned by the signed-in account
+ *
+ * Requires the configured browser origin. Accepts at most 64 KiB of JSON.
+ * The revision must match the stored one, otherwise the request fails with 409 and changes nothing.
+ * A note owned by another account returns the same 404 as a note that does not exist.
+ *
+ */
+export const updateJournalEntry = <ThrowOnError extends boolean = false>(options: Options<UpdateJournalEntryData, ThrowOnError>): RequestResult<UpdateJournalEntryResponses, UpdateJournalEntryErrors, ThrowOnError> => (options.client ?? client).put<UpdateJournalEntryResponses, UpdateJournalEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/journal/entries/{entryId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
