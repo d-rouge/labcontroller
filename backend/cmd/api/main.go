@@ -47,13 +47,13 @@ func run(ctx context.Context, log *slog.Logger) error {
 		log.Info("PostgreSQL schema migration complete")
 	}
 	if err := repository.CheckSchema(startup); err != nil {
-		return errors.New("PostgreSQL authentication schema unavailable; set DATABASE_MIGRATION_URL or run make migrate")
+		return errors.New("PostgreSQL schema unavailable; set DATABASE_MIGRATION_URL or run make migrate")
 	}
 	service, err := auth.NewService(repository, cfg.idle, cfg.absolute, cfg.environment)
 	if err != nil {
 		return err
 	}
-	api, err := web.NewAPI(startup, service, log, cfg.origin)
+	api, err := web.NewAPI(startup, service, repository, log, cfg.origin)
 	if err != nil {
 		return errors.New("initialize API contract")
 	}

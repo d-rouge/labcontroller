@@ -11,6 +11,12 @@ LabController is the control plane for the trading system. Sign in with a userna
 | `POST /api/auth/login` | Public, same-origin check | Validates JSON credentials and returns `204` with a session cookie. Invalid credentials receive a generic `401`. |
 | `GET /api/auth/session` | Valid session | Verifies the account and returns the expiry and a non-secret identifier for partitioning browser data in memory. |
 | `POST /api/auth/logout` | Valid session and trusted origin | Revokes the database session and expires the cookie. |
+| `GET`, `POST /api/bots`, `GET`, `PUT /api/bots/{botId}` | `user` or `admin` role, own bots only | Lists, saves, reads and changes bot configurations. A bot of another account returns the same `404` as a missing one. |
+| `GET`, `POST /api/accounts`, `PATCH /api/accounts/{accountId}` | `admin` role | Lists and creates accounts, and suspends or reactivates them. |
+
+An account has one of two roles. A `user` manages only their own bots. An `admin` does the same and also manages accounts, without access to other accounts' bots. The server takes the owner from the session and never from the request. Operations without a declared permission are denied.
+
+Bots are saved configurations for paper trading with the EMA/ATR strategy. Nothing starts them yet. Each update must carry the revision it is based on, and an outdated one returns `409`. The dashboard does not have screens for bots or accounts yet.
 
 The server checks access before invoking the route handler. The [OpenAPI contract](api/openapi.yaml) applies session-cookie security by default and sets `security: []` on login. New API operations inherit that protection and must also check permissions for their action and resource. API errors use `application/problem+json`. The SPA routes `/login` and `/dashboard` serve a generic HTML shell. The dashboard renders after the server verifies the session.
 
@@ -30,9 +36,13 @@ Use Go 1.27.5, Node.js 24.22.1, npm 11.19.1, and PostgreSQL 17. The backend uses
 | `SPA_DIR` | Path to the Vite build. Required in production. |
 | `SESSION_IDLE`, `SESSION_ABSOLUTE` | Idle and absolute session limits. Defaults are `30m` and `8h`. |
 
-When `DATABASE_MIGRATION_URL` is provided, the API connects with that separate identity, applies pending migrations, closes the migration connection and verifies the schema before accepting requests. A failure prevents startup. Both URLs must identify the same host, port, database and effective schema. Without this variable, the API checks the existing schema and does not apply migrations. The migration role needs permission to create schema objects. Configure its default privileges so newly created objects are accessible to the other roles: the runtime role needs SELECT on `lab_accounts` and `lab_schema_migrations`, and SELECT, INSERT, UPDATE and DELETE on `lab_sessions`; the account role needs SELECT on `lab_schema_migrations` and INSERT on `lab_accounts`. Grant schema USAGE to both roles. Run `make migrate` separately when the deployment manages migrations outside the application.
+When `DATABASE_MIGRATION_URL` is provided, the API connects with that separate identity, applies pending migrations, closes the migration connection and verifies the schema before accepting requests. A failure prevents startup. Both URLs must identify the same host, port, database and effective schema. Without this variable, the API checks the existing schema and does not apply migrations. The migration role needs permission to create schema objects. Configure its default privileges so newly created objects are accessible to the other roles: the runtime role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `active` column on `lab_accounts`, SELECT, INSERT and UPDATE on `lab_bots`, and SELECT, INSERT, UPDATE and DELETE on `lab_sessions`; the account role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `role` column on `lab_accounts`, and SELECT and DELETE on `lab_sessions`. Grant schema USAGE to both roles. Run `make migrate` separately when the deployment manages migrations outside the application.
 
-Administrators can create local accounts with `cmd/account`. Usernames are case-insensitive, and passwords must contain at least 15 characters. PostgreSQL stores an Argon2id hash with a random salt. To revoke access, delete the account row from `lab_accounts`. Sessions are bound to the account ID, so recreating the same username creates a separate identity. The server checks expiry on every request, and a bounded background task removes expired sessions. HTTPS session cookies use the `__Host-` prefix. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+Create the first administrator with `account create <username> admin`. Without a role, the command creates a `user`. Administrators can then manage accounts through the API. `account set-role <username> <admin|user>` changes a role and signs the account out.
+
+Schema version 2 gives every existing account the `user` role. After upgrading, extend the grants above and promote an administrator with `account set-role`.
+
+Usernames are case-insensitive, and passwords must contain at least 15 characters. PostgreSQL stores an Argon2id hash with a random salt. To revoke access, suspend the account: its sessions end at once and its bots are kept. PostgreSQL refuses to delete an account that owns bots. Sessions are bound to the account ID, so recreating the same username creates a separate identity. The server checks expiry on every request, and a bounded background task removes expired sessions. HTTPS session cookies use the `__Host-` prefix. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
 Configure MFA at the trusted ingress before exposing the panel publicly. Serve the SPA and APIs on the same HTTPS origin and keep the Go listener private. The application limits login attempts per process. Configure ingress rate limiting when running multiple replicas.
 
@@ -57,9 +67,9 @@ printf '\n'
 export LABCONTROLLER_PASSWORD
 ```
 
-With these variables set, the server accepts only the configured account and keeps its Argon2id hash in memory. PostgreSQL stores the sessions. Sign in again after each restart.
+With these variables set, the server accepts only the configured account and keeps its Argon2id hash in memory. This account gets a new identity at each restart, so it cannot own bots or manage accounts: those operations return `403`. PostgreSQL stores the sessions. Sign in again after each restart.
 
-To use database accounts, start the server with both login variables unset. After starting it for the first time, create the first account with `(cd backend && APP_MODE=development DATABASE_ACCOUNT_URL="$DATABASE_URL" go run ./cmd/account create operator)`.
+To use database accounts, start the server with both login variables unset. After starting it for the first time, create the first account with `(cd backend && APP_MODE=development DATABASE_ACCOUNT_URL="$DATABASE_URL" go run ./cmd/account create operator admin)`.
 
 Start the two processes in separate terminals and open `http://127.0.0.1:5173/login`. Vite proxies `/api` to the Go server at `127.0.0.1:8080`.
 
@@ -94,7 +104,7 @@ For standalone migrations or account creation, override the entrypoint with `/ap
 - `make check` runs linting, type checking, unit tests, and the Vite build.
 - Set `TEST_POSTGRES_URI` to a disposable PostgreSQL database, then run `make integration` and `make race`. The tests create isolated schemas, apply schema migrations, and remove the schemas when finished.
 - With the same test URI, install Chromium Headless Shell with `cd frontend && npx playwright install --only-shell chromium` and run `make browser` from the repository root. This builds Go with `CGO_ENABLED=0`, serves Vite's production build on the same origin, and provisions disposable accounts. Port 8080 must be free; set `LABCONTROLLER_BROWSER_PORT` to use another port.
-- `make security` runs govulncheck, the npm audit, and secret scanning across Git history. `make fuzz` fuzzes login request parsing.
+- `make security` runs govulncheck, the npm audit, and secret scanning across Git history. `make fuzz` fuzzes request body parsing.
 
 Keep credentials in environment configuration or files ignored by Git. Run `git config core.hooksPath .githooks` after cloning to enable the repository's pre-commit and pre-push secret scans. Run `make check-staged-secrets` to scan staged changes manually. The scans redact findings and reject tracked files that match Git's ignore rules.
 

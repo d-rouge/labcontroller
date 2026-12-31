@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/d-rouge/labcontroller/internal/auth"
@@ -17,40 +18,59 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		slog.Error("local account creation failed", "error", err.Error())
+		slog.Error("local account command failed", "error", err.Error())
 		os.Exit(1)
 	}
 }
 
+const usage = "usage: account create <username> [admin|user] | account set-role <username> <admin|user>"
+
 func run(args []string) (err error) {
-	if len(args) != 2 || args[0] != "create" {
-		return errors.New("usage: account create <username>")
+	var role store.Role
+	switch {
+	case len(args) == 2 && args[0] == "create":
+		role = store.RoleUser
+	case len(args) == 3 && (args[0] == "create" || args[0] == "set-role"):
+		role = store.Role(args[2])
+	default:
+		return errors.New(usage)
+	}
+	if role != store.RoleAdmin && role != store.RoleUser {
+		return errors.New(usage)
 	}
 	mode := os.Getenv("APP_MODE")
 	if mode != "development" && mode != "production" {
 		return errors.New("APP_MODE must be development or production")
 	}
-	password, err := readPassword()
-	if err != nil {
-		return err
+	var password []byte
+	if args[0] == "create" {
+		if password, err = readPassword(); err != nil {
+			return err
+		}
+		defer clear(password)
 	}
-	defer clear(password)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	client, err := store.Connect(ctx, os.Getenv("DATABASE_ACCOUNT_URL"), mode == "production")
+	repo, err := store.Connect(ctx, os.Getenv("DATABASE_ACCOUNT_URL"), mode == "production")
 	if err != nil {
 		return err
 	}
-	defer client.Close()
-	repo := client
+	defer repo.Close()
 	if err := repo.CheckSchema(ctx); err != nil {
-		return errors.New("PostgreSQL authentication schema unavailable; run make migrate")
+		return errors.New("PostgreSQL schema unavailable; run make migrate")
 	}
-	if err := auth.CreateAccount(ctx, repo, args[1], password); err != nil {
+	if args[0] == "set-role" {
+		if err := repo.SetAccountRole(ctx, strings.ToLower(args[1]), role); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(os.Stdout, "Role set to %s. The account must sign in again.\n", role)
 		return err
 	}
-	_, err = fmt.Fprintln(os.Stdout, "Local account created.")
+	if _, err := auth.CreateAccount(ctx, repo, args[1], role, password); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(os.Stdout, "Local account created with role %s.\n", role)
 	return err
 }
 

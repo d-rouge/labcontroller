@@ -1,10 +1,12 @@
 openapi: 3.0.3
 info:
   title: LabController API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     All operations require a valid session and an active local account by default.
     The public operation is password sign-in.
+    Operations on bots and accounts also require a permission granted by the account role.
+    The development environment account has no role, so those operations return 403 for it.
     Every response under /api uses Cache-Control no-store.
 security:
   - sessionCookie: []
@@ -64,7 +66,195 @@ paths:
         '413': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/bots:
+    get:
+      operationId: listBots
+      summary: List the bots owned by the signed-in account
+      description: Ordered by creation time, then ID. Returns only bots owned by the caller, whatever their role.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/After'}
+      responses:
+        '200':
+          description: One page of bots.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotPage'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: createBot
+      summary: Save a bot configuration owned by the signed-in account
+      description: |
+        Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+        The server assigns the ID and the owner. Saving a configuration does not start a bot.
+        Not idempotent: repeating the request creates another bot, so clients must not retry it automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BotSettings'}
+      responses:
+        '201':
+          description: Bot saved.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Bot'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+    get:
+      operationId: getBot
+      summary: Read a bot owned by the signed-in account
+      description: A bot owned by another account returns the same 404 as a bot that does not exist.
+      responses:
+        '200':
+          description: The bot.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Bot'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      operationId: updateBot
+      summary: Replace the configuration of a bot owned by the signed-in account
+      description: |
+        Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+        The revision must match the stored one, otherwise the request fails with 409 and changes nothing.
+        A bot owned by another account returns the same 404 as a bot that does not exist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BotUpdate'}
+      responses:
+        '200':
+          description: Bot updated. The revision has increased by one.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Bot'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/accounts:
+    get:
+      operationId: listAccounts
+      summary: List local accounts
+      description: Requires the admin role. Ordered by username. Does not include anything the accounts own.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/After'}
+      responses:
+        '200':
+          description: One page of accounts.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountPage'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: createAccount
+      summary: Create a local account
+      description: |
+        Requires the admin role and the configured browser origin. Accepts at most 16 KiB of JSON.
+        Repeating the request fails with 409 because usernames are unique.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewAccount'}
+      responses:
+        '201':
+          description: Account created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/accounts/{accountId}:
+    parameters:
+      - {$ref: '#/components/parameters/AccountId'}
+    patch:
+      operationId: updateAccount
+      summary: Suspend or reactivate a local account
+      description: |
+        Requires the admin role and the configured browser origin. Suspending revokes every session of the account
+        and keeps what it owns. Administrators cannot suspend themselves, which returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountUpdate'}
+      responses:
+        '200':
+          description: Account updated.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Maximum number of items to return.
+      schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+    After:
+      name: after
+      in: query
+      description: The next value of the previous page. An ID that is not in the list returns an empty page.
+      schema: {$ref: '#/components/schemas/ResourceId'}
+    BotId:
+      name: botId
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ResourceId'}
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ResourceId'}
   responses:
     Problem:
       description: Request failed. The code identifies the failure and requestId correlates it with server logs.
@@ -108,6 +298,143 @@ components:
           type: string
           format: date-time
           description: Earlier of the idle and absolute deadlines in UTC.
+    ResourceId:
+      type: string
+      pattern: '^[0-9a-f]{32}$'
+      description: Opaque identifier assigned by the server.
+    Role:
+      type: string
+      enum: [admin, user]
+      description: Both roles manage their own bots. The admin role also manages accounts and gives no access to other accounts' bots.
+    Account:
+      type: object
+      additionalProperties: false
+      required: [id, username, role, active]
+      properties:
+        id: {$ref: '#/components/schemas/ResourceId'}
+        username: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+        active: {type: boolean, description: Suspended accounts cannot sign in.}
+    AccountPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/Account'}
+        next:
+          allOf: [{$ref: '#/components/schemas/ResourceId'}]
+          description: Pass as after to read the next page. Absent on the last page.
+    NewAccount:
+      type: object
+      additionalProperties: false
+      required: [username, password, role]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$'
+          description: Case-insensitive local username, stored in lowercase.
+        password:
+          type: string
+          minLength: 15
+          maxLength: 128
+          format: password
+          writeOnly: true
+        role: {$ref: '#/components/schemas/Role'}
+    AccountUpdate:
+      type: object
+      additionalProperties: false
+      required: [active]
+      properties:
+        active: {type: boolean}
+    BotMode:
+      type: string
+      enum: [paper]
+      description: Only simulated trading is available.
+    Timeframe:
+      type: string
+      enum: [1m, 5m, 15m, 30m, 1h, 4h, 1d]
+    EmaAtrStrategy:
+      type: object
+      additionalProperties: false
+      required: [kind, entryTimeframe, trendTimeframe, fastPeriod, slowPeriod, signalPeriod, atrPeriod, stopAtrMultiple]
+      description: |
+        EMA/ATR pullback. The trend timeframe must be a longer multiple of the entry timeframe and the slow period
+        must exceed the fast period, otherwise the request fails with the code invalid_strategy.
+      properties:
+        kind: {type: string, enum: [emaAtrPullback]}
+        entryTimeframe: {$ref: '#/components/schemas/Timeframe'}
+        trendTimeframe: {$ref: '#/components/schemas/Timeframe'}
+        fastPeriod: {type: integer, minimum: 2, maximum: 49}
+        slowPeriod: {type: integer, minimum: 3, maximum: 200}
+        signalPeriod: {type: integer, minimum: 2, maximum: 100}
+        atrPeriod: {type: integer, minimum: 2, maximum: 100}
+        stopAtrMultiple:
+          type: number
+          format: double
+          minimum: 0.01
+          maximum: 100
+          description: Stop distance as a multiple of the ATR.
+        takeProfitR:
+          type: number
+          format: double
+          minimum: 0.01
+          maximum: 100
+          description: Target as a multiple of the initial risk. Omit it to trade without a target.
+    BotSettings:
+      type: object
+      additionalProperties: false
+      required: [name, mode, market, capitalUsd, strategy]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$'
+          description: Label chosen by the owner, without control characters or surrounding spaces. It does not have to be unique.
+        mode: {$ref: '#/components/schemas/BotMode'}
+        market:
+          type: string
+          pattern: '^[A-Za-z0-9]{1,20}$'
+          description: Market symbol, such as BTC. The server does not check that a venue lists it.
+        capitalUsd:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$'
+          description: Allocated capital in US dollars as a decimal string greater than zero. Responses always carry two decimals.
+        strategy: {$ref: '#/components/schemas/EmaAtrStrategy'}
+    BotUpdate:
+      type: object
+      additionalProperties: false
+      required: [revision, settings]
+      properties:
+        revision: {type: integer, format: int64, minimum: 1, description: The revision the change is based on.}
+        settings: {$ref: '#/components/schemas/BotSettings'}
+    Bot:
+      type: object
+      additionalProperties: false
+      required: [id, revision, settings, createdAt, updatedAt]
+      properties:
+        id: {$ref: '#/components/schemas/ResourceId'}
+        revision: {type: integer, format: int64, minimum: 1}
+        settings: {$ref: '#/components/schemas/BotSettings'}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    BotPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/Bot'}
+        next:
+          allOf: [{$ref: '#/components/schemas/ResourceId'}]
+          description: Pass as after to read the next page. Absent on the last page.
     Problem:
       type: object
       additionalProperties: false

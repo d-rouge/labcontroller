@@ -1,4 +1,4 @@
-// Package store provides the PostgreSQL authentication persistence adapter.
+// Package store provides the PostgreSQL persistence adapter.
 package store
 
 import (
@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var ErrNotFound = errors.New("authentication record not found")
+var ErrNotFound = errors.New("record not found")
 var ErrAccountExists = errors.New("local account already exists")
 
 type Store struct{ pool *pgxpool.Pool }
@@ -24,8 +24,19 @@ type PasswordHash struct {
 	Version   int
 	Salt, Key []byte
 }
+
+// Role decides what an account may do. The zero value grants nothing.
+type Role string
+
+const (
+	RoleAdmin Role = "admin"
+	RoleUser  Role = "user"
+)
+
 type Account struct {
 	ID, Username string
+	Role         Role
+	Active       bool
 	Password     PasswordHash
 }
 type Session struct {
@@ -83,89 +94,75 @@ func (s *Store) SameTarget(ctx context.Context, other *Store) error {
 	return nil
 }
 
-// Migrate applies version 1 atomically. Call with a dedicated migration role.
-func (s *Store) Migrate(ctx context.Context) error {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin migration: %w", err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(735112037)`); err != nil {
-		return fmt.Errorf("lock migration: %w", err)
-	}
-	if _, err = tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS lab_schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
-		return fmt.Errorf("create migration table: %w", err)
-	}
-	var version int
-	if err = tx.QueryRow(ctx, `SELECT COALESCE(max(version),0) FROM lab_schema_migrations`).Scan(&version); err != nil {
-		return fmt.Errorf("read schema version: %w", err)
-	}
-	if version > 1 {
-		return errors.New("database schema is newer than this application")
-	}
-	if version == 0 {
-		_, err = tx.Exec(ctx, `CREATE TABLE lab_accounts (id text PRIMARY KEY, username text NOT NULL UNIQUE, password_version integer NOT NULL, password_salt bytea NOT NULL, password_hash bytea NOT NULL);
-CREATE TABLE lab_sessions (digest bytea PRIMARY KEY, account_id text NOT NULL, scope text NOT NULL, idle_expires_at timestamptz NOT NULL, absolute_expires_at timestamptz NOT NULL);
-CREATE INDEX lab_sessions_expiry ON lab_sessions (idle_expires_at);
-INSERT INTO lab_schema_migrations(version) VALUES (1)`)
-		if err != nil {
-			return fmt.Errorf("apply authentication migration: %w", err)
-		}
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit migration: %w", err)
-	}
-	return nil
-}
-func (s *Store) CheckSchema(ctx context.Context) error {
-	var version int
-	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(max(version),0) FROM lab_schema_migrations`).Scan(&version); err != nil {
-		return fmt.Errorf("read schema version: %w", err)
-	}
-	if version != 1 {
-		return errors.New("unsupported authentication schema version")
-	}
-	var complete bool
-	err := s.pool.QueryRow(ctx, `SELECT
-		to_regclass('lab_accounts') IS NOT NULL AND
-		to_regclass('lab_sessions') IS NOT NULL AND
-		to_regclass('lab_sessions_expiry') IS NOT NULL`).Scan(&complete)
-	if err != nil {
-		return fmt.Errorf("check authentication tables: %w", err)
-	}
-	if !complete {
-		return errors.New("authentication schema is incomplete")
-	}
-	return nil
-}
-func NewAccountID() (string, error) {
+func NewAccountID() (string, error) { return newID() }
+
+func newID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(b[:]), nil
 }
-func (s *Store) CreateAccount(ctx context.Context, username string, p PasswordHash) error {
-	id, err := NewAccountID()
-	if err != nil {
-		return fmt.Errorf("generate account ID: %w", err)
-	}
-	_, err = s.pool.Exec(ctx, `INSERT INTO lab_accounts(id,username,password_version,password_salt,password_hash) VALUES ($1,$2,$3,$4,$5)`, id, username, p.Version, p.Salt, p.Key)
-	var pgerr *pgconn.PgError
-	if errors.As(err, &pgerr) && pgerr.Code == "23505" && pgerr.ConstraintName == "lab_accounts_username_key" {
-		return ErrAccountExists
-	}
-	return err
-}
-func (s *Store) AccountByUsername(ctx context.Context, username string) (Account, error) {
+
+const accountColumns = `id,username,role,active`
+
+func scanAccount(row pgx.Row) (Account, error) {
 	var a Account
-	err := s.pool.QueryRow(ctx, `SELECT id,username,password_version,password_salt,password_hash FROM lab_accounts WHERE username=$1`, username).Scan(&a.ID, &a.Username, &a.Password.Version, &a.Password.Salt, &a.Password.Key)
+	err := row.Scan(&a.ID, &a.Username, &a.Role, &a.Active)
 	return a, classify(err)
 }
-func (s *Store) AccountUsername(ctx context.Context, id string) (string, error) {
-	var name string
-	err := s.pool.QueryRow(ctx, `SELECT username FROM lab_accounts WHERE id=$1`, id).Scan(&name)
-	return name, classify(err)
+
+// CreateAccount stores an active account and returns it without the password hash.
+func (s *Store) CreateAccount(ctx context.Context, username string, role Role, p PasswordHash) (Account, error) {
+	id, err := newID()
+	if err != nil {
+		return Account{}, fmt.Errorf("generate account ID: %w", err)
+	}
+	_, err = s.pool.Exec(ctx, `INSERT INTO lab_accounts(id,username,role,password_version,password_salt,password_hash) VALUES ($1,$2,$3,$4,$5,$6)`, id, username, role, p.Version, p.Salt, p.Key)
+	var pgerr *pgconn.PgError
+	if errors.As(err, &pgerr) && pgerr.Code == "23505" && pgerr.ConstraintName == "lab_accounts_username_key" {
+		return Account{}, ErrAccountExists
+	}
+	if err != nil {
+		return Account{}, err
+	}
+	return Account{ID: id, Username: username, Role: role, Active: true}, nil
+}
+
+// AccountByUsername is the only account query that reads the password hash.
+func (s *Store) AccountByUsername(ctx context.Context, username string) (Account, error) {
+	var a Account
+	err := s.pool.QueryRow(ctx, `SELECT `+accountColumns+`,password_version,password_salt,password_hash FROM lab_accounts WHERE username=$1`, username).Scan(&a.ID, &a.Username, &a.Role, &a.Active, &a.Password.Version, &a.Password.Salt, &a.Password.Key)
+	return a, classify(err)
+}
+func (s *Store) AccountByID(ctx context.Context, id string) (Account, error) {
+	return scanAccount(s.pool.QueryRow(ctx, `SELECT `+accountColumns+` FROM lab_accounts WHERE id=$1`, id))
+}
+
+// ListAccounts returns up to limit accounts that follow the account named by after, or the first ones when it is empty.
+func (s *Store) ListAccounts(ctx context.Context, after string, limit int) ([]Account, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+accountColumns+` FROM lab_accounts
+		WHERE $1='' OR username > (SELECT username FROM lab_accounts WHERE id=$1)
+		ORDER BY username LIMIT $2`, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Account, error) { return scanAccount(row) })
+}
+
+// SetAccountActive suspends or reactivates an account. Suspending removes its sessions in the same statement.
+func (s *Store) SetAccountActive(ctx context.Context, id string, active bool) (Account, error) {
+	return scanAccount(s.pool.QueryRow(ctx, `WITH changed AS (UPDATE lab_accounts SET active=$2 WHERE id=$1 RETURNING `+accountColumns+`),
+		revoked AS (DELETE FROM lab_sessions WHERE NOT $2 AND account_id IN (SELECT id FROM changed))
+		SELECT `+accountColumns+` FROM changed`, id, active))
+}
+
+// SetAccountRole changes the role and removes the sessions of the account in the same statement.
+func (s *Store) SetAccountRole(ctx context.Context, username string, role Role) error {
+	_, err := scanAccount(s.pool.QueryRow(ctx, `WITH changed AS (UPDATE lab_accounts SET role=$2 WHERE username=$1 RETURNING `+accountColumns+`),
+		revoked AS (DELETE FROM lab_sessions WHERE account_id IN (SELECT id FROM changed))
+		SELECT `+accountColumns+` FROM changed`, username, role))
+	return err
 }
 func (s *Store) RotateSession(ctx context.Context, previous []byte, session Session) error {
 	// UPDATE or INSERT is one statement; the previous bearer disappears atomically.

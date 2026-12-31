@@ -17,6 +17,20 @@ import (
 
 func setup(t *testing.T) (*Store, *pgxpool.Pool) {
 	t.Helper()
+	db, admin := emptySchema(t)
+	for range 2 {
+		if err := db.Migrate(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.CheckSchema(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return db, admin
+}
+
+func emptySchema(t *testing.T) (*Store, *pgxpool.Pool) {
+	t.Helper()
 	uri := os.Getenv("TEST_POSTGRES_URI")
 	if uri == "" {
 		t.Fatal("TEST_POSTGRES_URI is required")
@@ -62,24 +76,16 @@ func setup(t *testing.T) (*Store, *pgxpool.Pool) {
 	if err = db.CheckSchema(ctx); err == nil {
 		t.Fatal("empty schema accepted")
 	}
-	for range 2 {
-		if err = db.Migrate(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err = db.CheckSchema(ctx); err != nil {
-		t.Fatal(err)
-	}
 	return db, admin
 }
 func TestAuthenticationPersistence(t *testing.T) {
 	s, _ := setup(t)
 	ctx := t.Context()
 	hash := PasswordHash{Version: 1, Salt: []byte("salt"), Key: []byte("hash")}
-	if err := s.CreateAccount(ctx, "operator", hash); err != nil {
+	if _, err := s.CreateAccount(ctx, "operator", RoleUser, hash); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateAccount(ctx, "operator", hash); !errors.Is(err, ErrAccountExists) {
+	if _, err := s.CreateAccount(ctx, "operator", RoleUser, hash); !errors.Is(err, ErrAccountExists) {
 		t.Fatalf("duplicate: %v", err)
 	}
 	account, err := s.AccountByUsername(ctx, "operator")
@@ -139,5 +145,66 @@ func TestConcurrentSessionRevocation(t *testing.T) {
 	wg.Wait()
 	if _, err := s.TouchSession(ctx, row.Digest, time.Minute); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("revoked session: %v", err)
+	}
+}
+
+func TestMigrationFromVersionOne(t *testing.T) {
+	s, _ := emptySchema(t)
+	ctx := t.Context()
+	if err := s.migrate(ctx, migrations[:1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckSchema(ctx); err == nil {
+		t.Fatal("previous schema version accepted")
+	}
+	now := time.Now()
+	if _, err := s.pool.Exec(ctx, `INSERT INTO lab_accounts(id,username,password_version,password_salt,password_hash) VALUES ('existing','operator',1,'salt','hash')`); err != nil {
+		t.Fatal(err)
+	}
+	session := Session{Digest: []byte("digest"), AccountID: "existing", Scope: "scope", IdleExpiresAt: now.Add(time.Minute), AbsoluteExpiresAt: now.Add(time.Hour)}
+	if err := s.RotateSession(ctx, nil, session); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	account, err := s.AccountByUsername(ctx, "operator")
+	if err != nil || account.ID != "existing" || account.Role != RoleUser || !account.Active || string(account.Password.Key) != "hash" {
+		t.Fatalf("migrated account: %+v %v", account, err)
+	}
+	if _, err := s.TouchSession(ctx, session.Digest, time.Minute); err != nil {
+		t.Fatalf("migrated session: %v", err)
+	}
+	if err := s.migrate(ctx, migrations[:1]); err == nil {
+		t.Fatal("an older application accepted a newer schema")
+	}
+}
+
+func TestSetAccountRole(t *testing.T) {
+	s, _ := setup(t)
+	ctx := t.Context()
+	account, err := s.CreateAccount(ctx, "operator", RoleUser, PasswordHash{Version: 1, Salt: []byte("salt"), Key: []byte("hash")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	session := Session{Digest: []byte("digest"), AccountID: account.ID, Scope: "scope", IdleExpiresAt: now.Add(time.Minute), AbsoluteExpiresAt: now.Add(time.Hour)}
+	if err := s.RotateSession(ctx, nil, session); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAccountRole(ctx, "operator", RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if updated, err := s.AccountByID(ctx, account.ID); err != nil || updated.Role != RoleAdmin {
+		t.Fatalf("role: %+v %v", updated, err)
+	}
+	if _, err := s.TouchSession(ctx, session.Digest, time.Minute); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("session survived the role change: %v", err)
+	}
+	if err := s.SetAccountRole(ctx, "missing", RoleAdmin); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing account: %v", err)
 	}
 }

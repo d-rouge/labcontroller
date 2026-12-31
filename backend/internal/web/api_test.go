@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -73,6 +74,41 @@ func FuzzLoginJSON(f *testing.F) {
 			t.Fatalf("accepted malformed login body: %v", err)
 		}
 		if unambiguousLoginJSON([]byte(raw + " {}")) {
+			t.Fatal("accepted a trailing JSON value")
+		}
+	})
+}
+
+func TestUnambiguousJSON(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"a":{"b":[1,{"c":null}]},"d":"x"}`: true,
+		`{"a":1,"a":2}`:                      false,
+		`{"a":{"b":1,"B":2}}`:                false,
+		`[{"a":1},{"a":1}]`:                  true,
+		`{"a":1} {}`:                         false,
+		`{"a":`:                              false,
+		``:                                   false,
+		"\"\xff\"":                           false,
+		strings.Repeat("[", 9) + strings.Repeat("]", 9): false,
+	} {
+		if got := unambiguousJSON([]byte(raw)); got != want {
+			t.Errorf("unambiguousJSON(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func FuzzRequestJSON(f *testing.F) {
+	for _, raw := range []string{`{"a":{"b":[1]}}`, `{"a":1,"A":2}`, `[[[[[[[[[1]]]]]]]]]`, `{} {}`, "\xff"} {
+		f.Add(raw)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		if !unambiguousJSON([]byte(raw)) {
+			return
+		}
+		if !json.Valid([]byte(raw)) {
+			t.Fatal("accepted malformed JSON")
+		}
+		if unambiguousJSON([]byte(raw + " {}")) {
 			t.Fatal("accepted a trailing JSON value")
 		}
 	})

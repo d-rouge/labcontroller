@@ -15,6 +15,7 @@ import (
 
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/contract"
+	"github.com/d-rouge/labcontroller/internal/store"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
@@ -24,11 +25,13 @@ import (
 
 const (
 	loginPath   = "/api/auth/login"
+	logoutPath  = "/api/auth/logout"
 	maxBodySize = 1 << 20
 )
 
 type api struct {
 	auth          *auth.Service
+	store         *store.Store
 	logger        *slog.Logger
 	publicOrigin  string
 	secureCookies bool
@@ -43,12 +46,12 @@ type requestState struct {
 	session       auth.Session
 }
 
-func NewAPI(ctx context.Context, service *auth.Service, logger *slog.Logger, publicOrigin string) (http.Handler, error) {
-	if service == nil || logger == nil || publicOrigin == "" {
+func NewAPI(ctx context.Context, service *auth.Service, repository *store.Store, logger *slog.Logger, publicOrigin string) (http.Handler, error) {
+	if service == nil || repository == nil || logger == nil || publicOrigin == "" {
 		return nil, errors.New("invalid API dependencies")
 	}
 	s := &api{
-		auth: service, logger: logger, publicOrigin: publicOrigin,
+		auth: service, store: repository, logger: logger, publicOrigin: publicOrigin,
 		secureCookies: strings.HasPrefix(publicOrigin, "https://"),
 		sessionCookie: "lc_session",
 		loginLimit:    rate.NewLimiter(2, 20),
@@ -67,9 +70,14 @@ func NewAPI(ctx context.Context, service *auth.Service, logger *slog.Logger, pub
 	badRequest := func(w http.ResponseWriter, _ *http.Request, _ error) {
 		s.problem(w, http.StatusBadRequest, "invalid_request")
 	}
-	strict := contract.NewStrictHandlerWithOptions(s, nil, contract.StrictHTTPServerOptions{
+	strict := contract.NewStrictHandlerWithOptions(s, []contract.StrictMiddlewareFunc{s.authorize}, contract.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: badRequest,
-		ResponseErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
+		ResponseErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
+			var rejected apiError
+			if errors.As(err, &rejected) {
+				s.problem(w, rejected.status, rejected.code)
+				return
+			}
 			s.logger.Error("API response failed", "requestId", w.Header().Get("X-Request-ID"))
 		},
 	})
@@ -157,7 +165,7 @@ func (s *api) boundary(next http.Handler) http.Handler {
 				s.rejectedBody(w, status)
 				return
 			}
-		} else if status := rejectBody(w, r); status != 0 {
+		} else if status := readBody(w, r); status != 0 {
 			s.rejectedBody(w, status)
 			return
 		}
@@ -179,7 +187,7 @@ func (s *api) Login(ctx context.Context, req contract.LoginRequestObject) (contr
 		s.audit(request.requestID, "", "login", "invalid_credentials")
 		return contract.Login401ApplicationProblemPlusJSONResponse(
 			problem(request.requestID, http.StatusUnauthorized, "invalid_credentials")), nil
-	case errors.Is(err, auth.ErrLoginBusy):
+	case errors.Is(err, auth.ErrBusy):
 		s.audit(request.requestID, "", "login", "rate_limited")
 		return contract.Login429ApplicationProblemPlusJSONResponse(
 			problem(request.requestID, http.StatusTooManyRequests, "rate_limited")), nil
@@ -267,6 +275,14 @@ func sameOrigin(r *http.Request, origin string) bool {
 	}
 	u, err := url.Parse(referers[0])
 	return err == nil && u.User == nil && u.Scheme+"://"+u.Host == origin
+}
+
+// readBody accepts JSON on the mutations whose contract has a body. The validator reports a missing one.
+func readBody(w http.ResponseWriter, r *http.Request) int {
+	if safeMethod(r.Method) || r.URL.Path == logoutPath || r.ContentLength == 0 {
+		return rejectBody(w, r)
+	}
+	return readJSONBody(w, r, maxJSONBodySize, unambiguousJSON)
 }
 
 func rejectBody(w http.ResponseWriter, r *http.Request) int {

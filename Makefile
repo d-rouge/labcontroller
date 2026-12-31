@@ -60,6 +60,7 @@ security: check-history-secrets
 
 fuzz:
 	cd backend && go test ./internal/web -run '^$$' -fuzz '^FuzzLoginJSON$$' -fuzztime 20s
+	cd backend && go test ./internal/web -run '^$$' -fuzz '^FuzzRequestJSON$$' -fuzztime 20s
 
 migrate:
 	cd backend && go run ./cmd/migrate

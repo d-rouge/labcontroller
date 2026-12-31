@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
 	"unicode/utf8"
 )
@@ -13,29 +12,7 @@ import (
 const maxLoginBodySize = 4 << 10
 
 func readLoginBody(w http.ResponseWriter, r *http.Request) int {
-	if r.ContentLength > maxLoginBodySize {
-		return http.StatusRequestEntityTooLarge
-	}
-	contentType := r.Header.Values("Content-Type")
-	if len(contentType) != 1 || r.Header.Get("Content-Encoding") != "" {
-		return http.StatusUnsupportedMediaType
-	}
-	kind, _, err := mime.ParseMediaType(contentType[0])
-	if err != nil || kind != "application/json" {
-		return http.StatusUnsupportedMediaType
-	}
-	limited := http.MaxBytesReader(w, r.Body, maxLoginBodySize)
-	raw, err := io.ReadAll(limited)
-	closeErr := limited.Close()
-	var oversized *http.MaxBytesError
-	if errors.As(err, &oversized) {
-		return http.StatusRequestEntityTooLarge
-	}
-	if err != nil || closeErr != nil || !unambiguousLoginJSON(raw) {
-		return http.StatusBadRequest
-	}
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	return 0
+	return readJSONBody(w, r, maxLoginBodySize, unambiguousLoginJSON)
 }
 
 func unambiguousLoginJSON(raw []byte) bool {
@@ -66,15 +43,4 @@ func unambiguousLoginJSON(raw []byte) bool {
 	}
 	_, err = dec.Token()
 	return errors.Is(err, io.EOF)
-}
-
-func (s *api) rejectedBody(w http.ResponseWriter, status int) {
-	code := "invalid_request"
-	switch status {
-	case http.StatusUnsupportedMediaType:
-		code = "unsupported_media_type"
-	case http.StatusRequestEntityTooLarge:
-		code = "body_too_large"
-	}
-	s.problem(w, status, code)
 }
