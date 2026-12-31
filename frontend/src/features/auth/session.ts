@@ -1,5 +1,5 @@
-import { queryOptions, type QueryClient } from "@tanstack/react-query"
-import { readSession } from "@/api/http"
+import { MutationCache, QueryCache, QueryClient, queryOptions } from "@tanstack/react-query"
+import { isExpired, readSession } from "@/api/http"
 
 export const sessionQuery = queryOptions({
   queryKey: ["session"],
@@ -11,6 +11,21 @@ export const sessionQuery = queryOptions({
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
 })
+
+/** Rechecks the session when a private request returns 401, so the protected layout can end it. */
+export function createQueryClient() {
+  const recheck = (error: unknown, scope: unknown) => {
+    if (typeof scope === "string" && isExpired(error)) void client.refetchQueries({ queryKey: sessionQuery.queryKey })
+  }
+  const client = new QueryClient({
+    defaultOptions: { mutations: { retry: false } },
+    queryCache: new QueryCache({ onError: (error, query) => recheck(error, query.meta?.sessionScope) }),
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _result, mutation) => recheck(error, mutation.meta?.sessionScope),
+    }),
+  })
+  return client
+}
 
 export async function purgePrivateData(client: QueryClient) {
   const match = { predicate: (entry: { meta?: Record<string, unknown> }) => typeof entry.meta?.sessionScope === "string" }

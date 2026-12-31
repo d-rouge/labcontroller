@@ -2,6 +2,7 @@ import { client } from "./generated/client.gen"
 import { getSession, login, logout } from "./generated/sdk.gen"
 import { zProblem, zSession } from "./generated/zod.gen"
 
+import type { z } from "zod"
 import type { LoginCredentialsWritable } from "./generated/types.gen"
 
 client.setConfig({
@@ -44,10 +45,12 @@ function checkedResponse(response: Response | undefined, error: unknown) {
   return response
 }
 
-export async function readSession(signal: AbortSignal) {
-  let result: Awaited<ReturnType<typeof getSession>>
+type Result = { data?: unknown; error?: unknown; response?: Response }
+
+async function settled<T extends Result>(operation: Promise<T>, signal: AbortSignal) {
+  let result: T
   try {
-    result = await getSession({ signal })
+    result = await operation
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof SyntaxError) {
@@ -56,39 +59,39 @@ export async function readSession(signal: AbortSignal) {
     throw new NetworkError(error)
   }
   signal.throwIfAborted()
-  const response = checkedResponse(result.response, result.error)
-  const session = zSession.safeParse(result.data)
-  if (response.status !== 200 || !response.headers.get("content-type")?.startsWith("application/json") ||
-      !session.success || Date.parse(session.data.expiresAt) <= Date.now()) {
-    throw new InvalidResponseError()
-  }
-  return session.data
+  return { response: checkedResponse(result.response, result.error), data: result.data }
 }
 
-export async function startSession(credentials: LoginCredentialsWritable, signal: AbortSignal) {
-  let result: Awaited<ReturnType<typeof login>>
-  try {
-    result = await login({ body: credentials, signal })
-  } catch (error) {
-    signal.throwIfAborted()
-    throw new NetworkError(error)
+/** Awaits a generated client call that returns JSON and validates its data against the generated schema. */
+export async function request<T>(operation: Promise<Result>, schema: z.ZodType<T>, signal: AbortSignal) {
+  const { response, data } = await settled(operation, signal)
+  const parsed = schema.safeParse(data)
+  if (!response.headers.get("content-type")?.startsWith("application/json") || !parsed.success) {
+    throw new InvalidResponseError()
   }
-  signal.throwIfAborted()
-  if (checkedResponse(result.response, result.error).status !== 204) {
+  return parsed.data
+}
+
+/** Awaits a generated client call that succeeds with 204 and no content. */
+export async function requestEmpty(operation: Promise<Result>, signal: AbortSignal) {
+  const { response } = await settled(operation, signal)
+  if (response.status !== 204) {
     throw new InvalidResponseError()
   }
 }
 
-export async function endSession(signal: AbortSignal) {
-  let result: Awaited<ReturnType<typeof logout>>
-  try {
-    result = await logout({ signal })
-  } catch (error) {
-    signal.throwIfAborted()
-    throw new NetworkError(error)
-  }
-  signal.throwIfAborted()
-  if (checkedResponse(result.response, result.error).status !== 204) {
+export async function readSession(signal: AbortSignal) {
+  const session = await request(getSession({ signal }), zSession, signal)
+  if (Date.parse(session.expiresAt) <= Date.now()) {
     throw new InvalidResponseError()
   }
+  return session
+}
+
+export function startSession(credentials: LoginCredentialsWritable, signal: AbortSignal) {
+  return requestEmpty(login({ body: credentials, signal }), signal)
+}
+
+export function endSession(signal: AbortSignal) {
+  return requestEmpty(logout({ signal }), signal)
 }
