@@ -96,6 +96,39 @@ func TestJournalNotesReferToOwnBots(t *testing.T) {
 	}
 }
 
+func TestJournalNotesReferToTrades(t *testing.T) {
+	h := setup(t)
+	operator := h.login(t, "operator")
+	first := decode[contract.Bot](t, h.send("POST", "/api/bots", botJSON, operator), 201)
+	second := decode[contract.Bot](t, h.send("POST", "/api/bots", botJSON, operator), 201)
+	const trade = "BTC-PERP:1800002700000:LONG"
+	about := func(title, botID, tradeID string) string {
+		return strings.Replace(note(t, "2026-12-30", title, "", []string{}, botID), "{", `{"tradeId":"`+tradeID+`",`, 1)
+	}
+	entry := decode[contract.JournalEntry](t, h.send("POST", "/api/journal/entries", about("Primo bot", first.Id, trade), operator), 201)
+	if entry.TradeId == nil || *entry.TradeId != trade {
+		t.Fatalf("linked trade: %v", entry.TradeId)
+	}
+	// Another bot can use the same trade ID.
+	decode[contract.JournalEntry](t, h.send("POST", "/api/journal/entries", about("Secondo bot", second.Id, trade), operator), 201)
+	decode[contract.JournalEntry](t, h.send("POST", "/api/journal/entries", note(t, "2026-12-30", "Senza operazione", "", []string{}, first.Id), operator), 201)
+	query := "/api/journal/entries?botId=" + first.Id + "&tradeId=" + url.QueryEscape(trade)
+	list := decode[contract.JournalPage](t, h.send("GET", query, "", operator), 200)
+	if titles(list) != "Primo bot" || list.Items[0].TradeId == nil || *list.Items[0].TradeId != trade {
+		t.Fatalf("notes about the trade: %+v", list)
+	}
+	assertProblem(t, h.send("POST", "/api/journal/entries", about("Senza bot", "", trade), operator), 400, "invalid_trade")
+	assertProblem(t, h.send("POST", "/api/journal/entries", about("Spazio", first.Id, "a b"), operator), 400, "invalid_request")
+
+	target := "/api/journal/entries/" + entry.Id
+	if _, err := h.db.Exec(t.Context(), `DELETE FROM lab_bots WHERE id=$1`, first.Id); err != nil {
+		t.Fatal(err)
+	}
+	if kept := decode[contract.JournalEntry](t, h.send("GET", target, "", operator), 200); kept.Bot != nil || kept.TradeId != nil {
+		t.Fatalf("note still refers to a removed bot: %+v", kept)
+	}
+}
+
 func TestJournalFilters(t *testing.T) {
 	h := setup(t)
 	operator := h.login(t, "operator")

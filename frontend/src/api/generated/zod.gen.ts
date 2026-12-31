@@ -120,6 +120,13 @@ export const zBotPage = z.object({
 export const zJournalTag = z.string().min(1).max(32).regex(/^[^\x00-\x20\x7F,]([^\x00-\x1F\x7F,]*[^\x00-\x20\x7F,])?$/);
 
 /**
+ * Opaque identifier that the bot gives to a trade, unique within the bot. In a note it requires botId, otherwise
+ * the request fails with the code invalid_trade. The server does not check that the trade exists.
+ *
+ */
+export const zTradeId = z.string().min(1).max(128).regex(/^[^\x00-\x20\x7F]*$/);
+
+/**
  * One line without control characters or surrounding spaces.
  */
 export const zJournalTitle = z.string().min(1).max(120).regex(/^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$/);
@@ -129,7 +136,8 @@ export const zJournalContent = z.object({
     title: zJournalTitle,
     text: z.string().max(10000).regex(/^[^\x00-\x08\x0B\x0C\x0E-\x1F\x7F]*$/),
     tags: z.array(zJournalTag).max(10),
-    botId: zResourceId.optional()
+    botId: zResourceId.optional(),
+    tradeId: zTradeId.optional()
 });
 
 export const zJournalUpdate = z.object({
@@ -150,6 +158,7 @@ export const zJournalEntry = z.object({
     text: z.string(),
     tags: z.array(z.string()),
     bot: zJournalBot.optional(),
+    tradeId: zTradeId.optional(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime()
 });
@@ -160,7 +169,8 @@ export const zJournalSummary = z.object({
     title: z.string(),
     excerpt: z.string(),
     tags: z.array(z.string()),
-    bot: zJournalBot.optional()
+    bot: zJournalBot.optional(),
+    tradeId: zTradeId.optional()
 });
 
 export const zJournalPage = z.object({
@@ -291,6 +301,7 @@ export const zListJournalEntriesQuery = z.object({
     text: z.string().min(1).max(100).regex(/^[^\x00]*$/).optional(),
     tag: zJournalTag.optional(),
     botId: zResourceId.optional(),
+    tradeId: zTradeId.optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional()
 });

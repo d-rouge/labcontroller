@@ -7,6 +7,7 @@ import { PageHeading } from "@/components/page-heading"
 import { JournalForm } from "./journal-form"
 import { JournalLoadFailure } from "./load-failure"
 import { journalEntryQuery } from "./queries"
+import type { NewEntrySearch } from "./search"
 
 const page = "mx-auto w-full max-w-6xl px-6 py-10 md:px-10 md:py-14"
 const back = "mb-4 inline-block text-sm text-muted-foreground underline underline-offset-4"
@@ -16,13 +17,13 @@ function useShowEntry() {
   return ({ id }: JournalEntry) => void navigate({ to: "/journal/$entryId", params: { entryId: id }, replace: true })
 }
 
-export function NewEntryScreen({ scope }: { scope: string }) {
+export function NewEntryScreen({ scope, about }: { scope: string; about: NewEntrySearch }) {
   const showEntry = useShowEntry()
   return (
     <main className={page}>
       <Link to="/journal" className={back}>Tutte le note</Link>
       <PageHeading title="Nuova nota" />
-      <JournalForm scope={scope} onSaved={showEntry} />
+      <JournalForm scope={scope} about={about} onSaved={showEntry} />
     </main>
   )
 }

@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useSessionActivity } from "@/features/auth/use-session-activity"
 import { entryValues, journalContent, journalFormSchema, newEntryValues, type JournalFormValues } from "./journal-form-model"
 import { botChoicesQuery, journalEntryQuery, journalListKey, saveEntry } from "./queries"
+import type { NewEntrySearch } from "./search"
 
 function saveError(error: unknown, creating: boolean) {
   if (error instanceof HTTPError) {
@@ -27,9 +28,10 @@ function saveError(error: unknown, creating: boolean) {
   return "Salvataggio non riuscito. Riprova tra poco."
 }
 
-export function JournalForm({ scope, entry, onSaved, onReload }: {
+export function JournalForm({ scope, entry, about, onSaved, onReload }: {
   scope: string
   entry?: JournalEntry
+  about?: NewEntrySearch
   onSaved: (entry: JournalEntry) => void
   onReload?: () => void
 }) {
@@ -38,7 +40,7 @@ export function JournalForm({ scope, entry, onSaved, onReload }: {
   const request = useRef<AbortController>(null)
   const saved = useRef(false)
   const extendSession = useSessionActivity()
-  const [defaultValues] = useState(() => entry ? entryValues(entry) : newEntryValues())
+  const [defaultValues] = useState(() => entry ? entryValues(entry) : newEntryValues(about))
   const bots = useQuery(botChoicesQuery(scope))
   useEffect(() => () => request.current?.abort(), [])
 
@@ -76,6 +78,7 @@ export function JournalForm({ scope, entry, onSaved, onReload }: {
 
   const choices = (bots.data?.items ?? []).map(({ id, settings }) => ({ id, name: settings.name }))
   if (entry?.bot && !choices.some(({ id }) => id === entry.bot?.id)) choices.unshift(entry.bot)
+  if (about?.botId && !choices.some(({ id }) => id === about.botId)) choices.unshift({ id: about.botId, name: "Bot selezionato" })
   let botHint: string | undefined
   if (bots.isError) botHint = "Non è stato possibile caricare i tuoi bot."
   else if (bots.data?.next) botHint = "Sono elencati i primi 100 bot."
@@ -112,7 +115,11 @@ export function JournalForm({ scope, entry, onSaved, onReload }: {
               <FormField label="Bot" hint={botHint}>
                 {(control) => (
                   <NativeSelect {...control} name={field.name} value={field.state.value} onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)} className="bg-card">
+                    onChange={(event) => {
+                      field.handleChange(event.target.value)
+                      // The trade belongs to the bot that was chosen before.
+                      form.setFieldValue("tradeId", "")
+                    }} className="bg-card">
                     <option value="">Nessuno</option>
                     {choices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                   </NativeSelect>
@@ -121,6 +128,14 @@ export function JournalForm({ scope, entry, onSaved, onReload }: {
             )}
           </form.Field>
         </div>
+        <form.Field name="tradeId">
+          {(field) => field.state.value && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary px-4 py-3 text-sm">
+              <p>La nota è collegata a un’operazione di questo bot.</p>
+              <Button type="button" variant="outline" className="h-9 px-3" onClick={() => field.handleChange("")}>Scollega operazione</Button>
+            </div>
+          )}
+        </form.Field>
         <form.Field name="text">
           {(field) => (
             <FormField label="Testo" error={field.state.meta.errors[0]?.message}>

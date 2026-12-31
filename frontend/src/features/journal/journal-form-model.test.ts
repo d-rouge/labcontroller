@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { journalContent, journalFormSchema, newEntryValues, textLimit } from "./journal-form-model"
 
-const values = { day: "2026-12-30", title: "Ingresso", text: "", tags: "", botId: "" }
+const values = { day: "2026-12-30", title: "Ingresso", text: "", tags: "", botId: "", tradeId: "" }
 const errors = (change: Partial<typeof values>) =>
   journalFormSchema.safeParse({ ...values, ...change }).error?.issues.map(({ path }) => path[0]) ?? []
 
@@ -11,7 +11,9 @@ it("cleans what the user typed before sending it", () => {
   })).toEqual({
     day: "2026-12-30", title: "Ingresso anticipato", text: "Riga uno\n\tRiga due", tags: ["disciplina", "btc", "primo trade"],
   })
-  expect(journalContent({ ...values, botId: "a".repeat(32) }).botId).toBe("a".repeat(32))
+  const botId = "a".repeat(32)
+  expect(journalContent({ ...values, botId, tradeId: "BTC:1:LONG" })).toMatchObject({ botId, tradeId: "BTC:1:LONG" })
+  expect(journalContent({ ...values, tradeId: "BTC:1:LONG" })).not.toHaveProperty("tradeId")
 })
 
 it("reports the field that the server would refuse", () => {
@@ -27,6 +29,6 @@ it("reports the field that the server would refuse", () => {
 })
 
 it("starts a new note on the user's local day", () => {
-  expect(newEntryValues(new Date(2026, 0, 5, 0, 30)).day).toBe("2026-01-05")
-  expect(newEntryValues(new Date(2026, 0, 5, 23, 30)).day).toBe("2026-01-05")
+  expect(newEntryValues({}, new Date(2026, 0, 5, 0, 30)).day).toBe("2026-01-05")
+  expect(newEntryValues({}, new Date(2026, 0, 5, 23, 30)).day).toBe("2026-01-05")
 })

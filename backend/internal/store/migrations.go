@@ -53,6 +53,10 @@ CREATE TABLE lab_journal_entries (
 	CONSTRAINT lab_journal_entries_bot FOREIGN KEY (bot_id, owner_id) REFERENCES lab_bots (id, owner_id) ON DELETE SET NULL (bot_id)
 );
 CREATE INDEX lab_journal_entries_owner ON lab_journal_entries (owner_id, day, created_at, id)`,
+
+	// Trades live in the execution plane, so nothing here checks that this one exists.
+	// It identifies a trade only together with bot_id: queries ignore it once the bot is gone.
+	`ALTER TABLE lab_journal_entries ADD COLUMN trade_id text CHECK (char_length(trade_id) BETWEEN 1 AND 128)`,
 }
 
 // Migrate applies the pending versions atomically. Call with a dedicated migration role.

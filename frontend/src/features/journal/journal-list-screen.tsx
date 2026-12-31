@@ -38,10 +38,10 @@ export function JournalListScreen({ scope, search }: { scope: string; search: Jo
               </p>
             ) : (
               <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-                {data.items.map(({ id, day, title, excerpt, tags, bot }) => (
+                {data.items.map(({ id, day, title, excerpt, tags, bot, tradeId }) => (
                   <li key={id} className="relative space-y-2 px-5 py-4 hover:bg-muted/50">
                     <p className="text-sm text-muted-foreground wrap-anywhere">
-                      <time dateTime={day}>{formatDay(day)}</time>{bot && ` · ${bot.name}`}
+                      <time dateTime={day}>{formatDay(day)}</time>{bot && ` · ${bot.name}`}{tradeId && " · Operazione"}
                     </p>
                     <Link to="/journal/$entryId" params={{ entryId: id }}
                       className="block font-medium wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">
@@ -73,7 +73,10 @@ function Filters({ scope, filters, filtered }: { scope: string; filters: Journal
 
   function apply(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    void navigate({ to: "/journal", search: journalSearch(Object.fromEntries(new FormData(event.currentTarget))) })
+    const values = Object.fromEntries(new FormData(event.currentTarget))
+    // The trade filter comes from a link and holds only for its bot.
+    const tradeId = values.botId === filters.botId ? filters.tradeId : undefined
+    void navigate({ to: "/journal", search: journalSearch({ ...values, tradeId }) })
   }
 
   return (
@@ -105,6 +108,7 @@ function Filters({ scope, filters, filtered }: { scope: string; filters: Journal
       </FormField>
       <div className="col-span-full flex flex-wrap items-center gap-5">
         <Button type="submit" variant="outline" className="h-10 px-4">Filtra</Button>
+        {filters.tradeId && <p className="text-sm">Solo le note su un’operazione</p>}
         {filtered && <Link to="/journal" className="text-sm underline underline-offset-4">Togli i filtri</Link>}
       </div>
     </form>

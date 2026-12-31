@@ -168,6 +168,13 @@ export type BotPage = {
 export type JournalTag = string;
 
 /**
+ * Opaque identifier that the bot gives to a trade, unique within the bot. In a note it requires botId, otherwise
+ * the request fails with the code invalid_trade. The server does not check that the trade exists.
+ *
+ */
+export type TradeId = string;
+
+/**
  * One line without control characters or surrounding spaces.
  */
 export type JournalTitle = string;
@@ -190,10 +197,11 @@ export type JournalContent = {
     tags: Array<JournalTag>;
     /**
      * Bot the note is about. It must belong to the caller, otherwise the request fails with the code invalid_bot.
-     * Omit it for a general note. Notes cannot refer to a single trade yet.
+     * Omit it for a general note.
      *
      */
     botId?: ResourceId;
+    tradeId?: TradeId;
 };
 
 export type JournalUpdate = {
@@ -220,6 +228,7 @@ export type JournalEntry = {
     text: string;
     tags: Array<string>;
     bot?: JournalBot;
+    tradeId?: TradeId;
     createdAt: string;
     updatedAt: string;
 };
@@ -234,6 +243,7 @@ export type JournalSummary = {
     excerpt: string;
     tags: Array<string>;
     bot?: JournalBot;
+    tradeId?: TradeId;
 };
 
 export type JournalPage = {
@@ -825,6 +835,10 @@ export type ListJournalEntriesData = {
         text?: string;
         tag?: JournalTag;
         botId?: ResourceId;
+        /**
+         * Trade the notes refer to. Combine it with botId, because trades are unique only within a bot.
+         */
+        tradeId?: TradeId;
         /**
          * First day to include.
          */

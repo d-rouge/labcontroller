@@ -253,6 +253,10 @@ paths:
         - name: botId
           in: query
           schema: {$ref: '#/components/schemas/ResourceId'}
+        - name: tradeId
+          in: query
+          description: Trade the notes refer to. Combine it with botId, because trades are unique only within a bot.
+          schema: {$ref: '#/components/schemas/TradeId'}
         - name: from
           in: query
           description: First day to include.
@@ -610,6 +614,14 @@ components:
       maxLength: 32
       pattern: '^[^\x00-\x20\x7F,]([^\x00-\x1F\x7F,]*[^\x00-\x20\x7F,])?$'
       description: Label chosen by the owner, without commas, control characters or surrounding spaces. Stored in lowercase.
+    TradeId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^[^\x00-\x20\x7F]*$'
+      description: |
+        Opaque identifier that the bot gives to a trade, unique within the bot. In a note it requires botId, otherwise
+        the request fails with the code invalid_trade. The server does not check that the trade exists.
     JournalTitle:
       type: string
       minLength: 1
@@ -642,7 +654,8 @@ components:
           allOf: [{$ref: '#/components/schemas/ResourceId'}]
           description: |
             Bot the note is about. It must belong to the caller, otherwise the request fails with the code invalid_bot.
-            Omit it for a general note. Notes cannot refer to a single trade yet.
+            Omit it for a general note.
+        tradeId: {$ref: '#/components/schemas/TradeId'}
     JournalUpdate:
       type: object
       additionalProperties: false
@@ -671,6 +684,7 @@ components:
           type: array
           items: {type: string}
         bot: {$ref: '#/components/schemas/JournalBot'}
+        tradeId: {$ref: '#/components/schemas/TradeId'}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
     JournalSummary:
@@ -686,6 +700,7 @@ components:
           type: array
           items: {type: string}
         bot: {$ref: '#/components/schemas/JournalBot'}
+        tradeId: {$ref: '#/components/schemas/TradeId'}
     JournalPage:
       type: object
       additionalProperties: false

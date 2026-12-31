@@ -101,6 +101,45 @@ test("filters notes and keeps the filters in the address", async ({ page }) => {
   await expect(field(page, "Etichetta")).toHaveValue("")
 })
 
+test("starts a note from a trade and keeps the reference until the bot changes", async ({ page }) => {
+  await page.goto("/login")
+  await signIn(page)
+  await page.goto("/bots/new")
+  await page.getByRole("textbox", { name: "Nome" }).fill("Bot con operazioni")
+  await page.getByRole("textbox", { name: "Mercato" }).fill("BTC")
+  await page.getByRole("button", { name: "Crea bot" }).click()
+  await expect(title(page, "Bot con operazioni")).toBeVisible()
+  const about = `botId=${new URL(page.url()).pathname.split("/").pop()}&tradeId=${encodeURIComponent("BTC-PERP:1800002700000:LONG")}`
+  const linked = page.getByText("La nota è collegata a un’operazione di questo bot.")
+
+  await page.goto(`/journal/new?${about}`)
+  await expect(linked).toBeVisible()
+  await expect(field(page, "Bot").locator("option:checked")).toHaveText("Bot con operazioni")
+  await checkAccessibility(page)
+  await field(page, "Titolo").fill("Stop troppo stretto")
+  await page.getByRole("button", { name: "Salva nota" }).click()
+  await expect(title(page, "Stop troppo stretto")).toBeVisible()
+  const note = page.url()
+
+  // Changing the title alone must not drop the reference.
+  await page.getByRole("link", { name: "Modifica" }).click()
+  await field(page, "Titolo").fill("Stop stretto")
+  await page.getByRole("button", { name: "Salva modifiche" }).click()
+  await expect(title(page, "Stop stretto")).toBeVisible()
+  await page.goto(`/journal?${about}`)
+  await expect(notes(page)).toHaveText(["Stop stretto"])
+  await expect(page.getByText("Solo le note su un’operazione")).toBeVisible()
+
+  await page.goto(`${note}/edit`)
+  await expect(linked).toBeVisible()
+  await field(page, "Bot").selectOption("Nessuno")
+  await expect(linked).toHaveCount(0)
+  await page.getByRole("button", { name: "Salva modifiche" }).click()
+  await expect(title(page, "Stop stretto")).toBeVisible()
+  await page.goto(`/journal?${about}`)
+  await expect(page.getByText("Nessuna nota corrisponde ai filtri.")).toBeVisible()
+})
+
 test("protects unsaved text and a newer version of the note", async ({ page, context }) => {
   await page.goto("/login")
   await signIn(page)

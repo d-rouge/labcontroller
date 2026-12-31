@@ -1,20 +1,21 @@
 import { z } from "zod"
 import type { JournalContent, JournalEntry } from "@/api/generated/types.gen"
 import { zJournalTag, zJournalTitle } from "@/api/generated/zod.gen"
+import type { NewEntrySearch } from "./search"
 
 export const textLimit = 10_000
 const tagLimit = 10
 
-// Fields hold what the user typed. Tags are separated by commas and an empty botId means no bot.
-export type JournalFormValues = { day: string; title: string; text: string; tags: string; botId: string }
+// Fields hold what the user typed. Tags are separated by commas. An empty botId or tradeId means none.
+export type JournalFormValues = { day: string; title: string; text: string; tags: string; botId: string; tradeId: string }
 
-export function newEntryValues(now = new Date()): JournalFormValues {
+export function newEntryValues(about: NewEntrySearch = {}, now = new Date()): JournalFormValues {
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-")
-  return { day, title: "", text: "", tags: "", botId: "" }
+  return { day, title: "", text: "", tags: "", botId: about.botId ?? "", tradeId: about.tradeId ?? "" }
 }
 
-export function entryValues({ day, title, text, tags, bot }: JournalEntry): JournalFormValues {
-  return { day, title, text, tags: tags.join(", "), botId: bot?.id ?? "" }
+export function entryValues({ day, title, text, tags, bot, tradeId }: JournalEntry): JournalFormValues {
+  return { day, title, text, tags: tags.join(", "), botId: bot?.id ?? "", tradeId: tradeId ?? "" }
 }
 
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim()
@@ -38,9 +39,10 @@ export const journalFormSchema = z.object({
     .refine((tags) => tags.length <= tagLimit, `Inserisci al massimo ${tagLimit} etichette.`)
     .refine((tags) => tags.every((tag) => zJournalTag.safeParse(tag).success), "Ogni etichetta può avere al massimo 32 caratteri."),
   botId: z.string(),
+  tradeId: z.string(),
 })
 
 export function journalContent(values: JournalFormValues): JournalContent {
-  const { botId, ...content } = journalFormSchema.parse(values)
-  return botId ? { ...content, botId } : content
+  const { botId, tradeId, ...content } = journalFormSchema.parse(values)
+  return { ...content, ...(botId && { botId }), ...(botId && tradeId && { tradeId }) }
 }

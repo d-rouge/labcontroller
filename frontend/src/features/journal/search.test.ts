@@ -8,4 +8,6 @@ it("keeps valid filters and drops empty or malformed ones", () => {
   expect(journalSearch({ text: " ", tag: "", botId: "", from: "", to: "" })).toEqual({})
   expect(journalSearch({ text: ["a"], tag: "a,b", botId: "x", from: "2026-02-30", to: "ieri", after: 3, other: 1 })).toEqual({})
   expect(journalSearch({ text: 2026, tag: 5 })).toEqual({ text: "2026", tag: "5" })
+  expect(journalSearch({ botId: id, tradeId: "BTC:1:LONG" })).toEqual({ botId: id, tradeId: "BTC:1:LONG" })
+  expect(journalSearch({ tradeId: "BTC:1:LONG" })).toEqual({})
 })

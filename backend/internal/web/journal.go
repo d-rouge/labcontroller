@@ -90,6 +90,9 @@ func journalFilter(in contract.ListJournalEntriesParams) journal.Filter {
 	if in.BotId != nil {
 		filter.BotID = *in.BotId
 	}
+	if in.TradeId != nil {
+		filter.TradeID = *in.TradeId
+	}
 	if in.From != nil {
 		filter.From = &in.From.Time
 	}
@@ -104,7 +107,13 @@ func journalContent(in contract.JournalContent) (journal.Content, error) {
 	if in.BotId != nil {
 		content.BotID = *in.BotId
 	}
+	if in.TradeId != nil {
+		content.TradeID = *in.TradeId
+	}
 	content, err := content.Normalize()
+	if errors.Is(err, journal.ErrTradeWithoutBot) {
+		return journal.Content{}, apiError{http.StatusBadRequest, "invalid_trade"}
+	}
 	if err != nil {
 		return journal.Content{}, apiError{http.StatusBadRequest, "invalid_day"}
 	}
@@ -115,6 +124,7 @@ func journalEntry(e journal.Entry) contract.JournalEntry {
 	return contract.JournalEntry{
 		Id: e.ID, Revision: int(e.Revision), Day: openapi_types.Date{Time: e.Content.Day},
 		Title: e.Content.Title, Text: e.Content.Text, Tags: e.Content.Tags, Bot: journalBot(e.Content.BotID, e.BotName),
+		TradeId:   optional(e.Content.TradeID),
 		CreatedAt: e.CreatedAt.UTC(), UpdatedAt: e.UpdatedAt.UTC(),
 	}
 }
@@ -122,7 +132,7 @@ func journalEntry(e journal.Entry) contract.JournalEntry {
 func journalSummary(e journal.Summary) contract.JournalSummary {
 	return contract.JournalSummary{
 		Id: e.ID, Day: openapi_types.Date{Time: e.Day}, Title: e.Title, Excerpt: e.Excerpt, Tags: e.Tags,
-		Bot: journalBot(e.BotID, e.BotName),
+		Bot: journalBot(e.BotID, e.BotName), TradeId: optional(e.TradeID),
 	}
 }
 
@@ -131,4 +141,11 @@ func journalBot(id, name string) *contract.JournalBot {
 		return nil
 	}
 	return &contract.JournalBot{Id: id, Name: name}
+}
+
+func optional(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }
