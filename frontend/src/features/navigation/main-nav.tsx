@@ -3,6 +3,7 @@ import { Link, linkOptions } from "@tanstack/react-router"
 // Each section also needs its path in browserSections, in backend/internal/web/site.go.
 const links = linkOptions([
   { to: "/dashboard", label: "Dashboard" },
+  { to: "/bots", label: "Bot" },
 ])
 
 export function MainNav() {

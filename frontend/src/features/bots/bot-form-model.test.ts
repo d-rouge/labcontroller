@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest"
+import { zBotSettings } from "@/api/generated/zod.gen"
+import { botFormSchema, botFormValues, botSettings, newBotValues, type BotFormValues } from "./bot-form-model"
+
+const values: BotFormValues = { ...newBotValues, name: " Pullback ", market: "btc" }
+
+function errors(changes: Partial<BotFormValues>) {
+  const result = botFormSchema.safeParse({ ...values, ...changes })
+  return result.success ? [] : result.error.issues.map((issue) => issue.path.join("."))
+}
+
+describe("bot form", () => {
+  it("turns the initial values into settings the API accepts", () => {
+    const settings = botSettings(values)
+    expect(zBotSettings.safeParse(settings).success).toBe(true)
+    expect(settings).toMatchObject({ name: "Pullback", market: "BTC", risk: { riskPerTrade: 0.005, maxDailyLoss: 0.02 } })
+  })
+
+  it("accepts a decimal comma or point without rounding errors", () => {
+    expect(botSettings({ ...values, riskPerTrade: "0,7", maxDrawdown: "0.57", capitalUsd: "1000,5" })).toMatchObject({
+      capitalUsd: "1000.5", risk: { riskPerTrade: 0.007, maxDrawdown: 0.0057 },
+    })
+  })
+
+  it("shows saved settings again without changing them", () => {
+    const settings = botSettings({ ...values, riskPerTrade: "0,7", takeProfitR: "" })
+    expect(settings.strategy).not.toHaveProperty("takeProfitR")
+    expect(botSettings(botFormValues(settings))).toEqual(settings)
+  })
+
+  it.each<[Partial<BotFormValues>, string]>([
+    [{ name: "  " }, "name"],
+    [{ market: "BTC/USD" }, "market"],
+    [{ capitalUsd: "1.000" }, "capitalUsd"],
+    [{ capitalUsd: "0" }, "capitalUsd"],
+    [{ fastPeriod: "2,5" }, "fastPeriod"],
+    [{ fastPeriod: "" }, "fastPeriod"],
+    [{ takeProfitR: "abc" }, "takeProfitR"],
+    [{ leverage: "11" }, "leverage"],
+    [{ slowPeriod: "20" }, "slowPeriod"],
+    [{ trendTimeframe: "5m" }, "trendTimeframe"],
+    [{ riskPerTrade: "3" }, "riskPerTrade"],
+  ])("rejects %o", (changes, field) => {
+    expect(errors(changes)).toEqual([field])
+  })
+})

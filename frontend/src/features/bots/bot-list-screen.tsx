@@ -1,0 +1,59 @@
+import { useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
+import { Plus } from "lucide-react"
+import { PageHeading } from "@/components/page-heading"
+import { buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+import { formatUsd } from "./format"
+import { LoadFailure, Loading } from "./load-status"
+import { botListQuery } from "./queries"
+
+export function BotListScreen({ scope, after }: { scope: string; after?: string }) {
+  const { data, error, refetch } = useQuery(botListQuery(scope, after))
+  return (
+    <main className="mx-auto w-full max-w-6xl px-6 py-10 md:px-10 md:py-14">
+      <PageHeading title="Bot">
+        <Link to="/bots/new" className={cn(buttonVariants(), "h-11 px-4")}>
+          <Plus aria-hidden="true" />
+          Nuovo bot
+        </Link>
+      </PageHeading>
+      <div className="mt-8">
+        {data ? (
+          <>
+            {data.items.length === 0 ? (
+              <p className="rounded-xl bg-card p-6 text-muted-foreground ring-1 ring-foreground/10">
+                {after ? "Non ci sono altri bot." : "Non hai ancora creato nessun bot. Il primo simula le operazioni, senza usare denaro reale."}
+              </p>
+            ) : (
+              <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+                {data.items.map(({ id, settings }) => (
+                  <li key={id} className="relative grid gap-x-6 gap-y-1 px-5 py-4 hover:bg-muted/50 sm:grid-cols-[1fr_auto] sm:items-center">
+                    <div className="min-w-0">
+                      <Link to="/bots/$botId" params={{ botId: id }}
+                        className="font-medium wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">
+                        {settings.name}
+                      </Link>
+                      <p className="text-sm text-muted-foreground">
+                        {settings.market} · Paper · {settings.strategy.entryTimeframe} su {settings.strategy.trendTimeframe}
+                      </p>
+                    </div>
+                    <p className="text-sm tabular-nums sm:text-right">
+                      <span className="text-muted-foreground">Capitale </span>{formatUsd(settings.capitalUsd)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(after || data.next) && (
+              <nav aria-label="Pagine dei bot" className="mt-5 flex gap-6 text-sm">
+                {after && <Link to="/bots" className="underline underline-offset-4">Torna ai primi</Link>}
+                {data.next && <Link to="/bots" search={{ after: data.next }} className="underline underline-offset-4">Pagina successiva</Link>}
+              </nav>
+            )}
+          </>
+        ) : error ? <LoadFailure error={error} retry={() => void refetch()} /> : <Loading />}
+      </div>
+    </main>
+  )
+}

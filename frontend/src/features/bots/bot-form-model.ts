@@ -1,0 +1,114 @@
+import { z } from "zod"
+import type { BotSettings } from "@/api/generated/types.gen"
+import { zBotSettings, zTimeframe } from "@/api/generated/zod.gen"
+
+export const timeframes = zTimeframe.options
+
+const timeframeMinutes = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1d": 1440 }
+
+// Fields hold what the user typed. Percentages are shown as 0,5 and sent as the fraction 0.005.
+export const newBotValues = {
+  name: "",
+  market: "",
+  capitalUsd: "1000",
+  entryTimeframe: "5m",
+  trendTimeframe: "15m",
+  fastPeriod: "20",
+  slowPeriod: "50",
+  signalPeriod: "9",
+  atrPeriod: "14",
+  stopAtrMultiple: "1,2",
+  takeProfitR: "1,5",
+  riskPerTrade: "0,5",
+  maxDailyLoss: "2",
+  maxDrawdown: "5",
+  maxDailyTrades: "4",
+  leverage: "1",
+}
+
+export type BotFormValues = typeof newBotValues
+
+const text = (value: number) => String(value).replace(".", ",")
+const percent = (fraction: number) => text(Math.round(fraction * 1e6) / 1e4)
+
+export function botFormValues({ name, market, capitalUsd, strategy, risk }: BotSettings): BotFormValues {
+  return {
+    name,
+    market,
+    capitalUsd: capitalUsd.replace(/\.00$/, "").replace(".", ","),
+    entryTimeframe: strategy.entryTimeframe,
+    trendTimeframe: strategy.trendTimeframe,
+    fastPeriod: text(strategy.fastPeriod),
+    slowPeriod: text(strategy.slowPeriod),
+    signalPeriod: text(strategy.signalPeriod),
+    atrPeriod: text(strategy.atrPeriod),
+    stopAtrMultiple: text(strategy.stopAtrMultiple),
+    takeProfitR: strategy.takeProfitR === undefined ? "" : text(strategy.takeProfitR),
+    riskPerTrade: percent(risk.riskPerTrade),
+    maxDailyLoss: percent(risk.maxDailyLoss),
+    maxDrawdown: percent(risk.maxDrawdown),
+    maxDailyTrades: text(risk.maxDailyTrades),
+    leverage: text(risk.leverage),
+  }
+}
+
+function numeric(pattern: RegExp, min: number, max: number, message: string) {
+  return z.string().trim().transform((raw, context) => {
+    const value = Number(raw.replace(",", "."))
+    if (pattern.test(raw) && value >= min && value <= max) return value
+    context.addIssue({ code: "custom", message })
+    return z.NEVER
+  })
+}
+
+const integer = (min: number, max: number) =>
+  numeric(/^\d{1,6}$/, min, max, `Inserisci un numero intero tra ${min} e ${max}.`)
+const decimal = (min: number, max: number) =>
+  numeric(/^\d{1,6}([.,]\d{1,4})?$/, min, max, `Inserisci un numero tra ${text(min)} e ${text(max)}.`)
+const percentage = (max: number) =>
+  numeric(/^\d{1,3}([.,]\d{1,4})?$/, 0.01, max, `Inserisci una percentuale tra 0,01 e ${max}.`)
+    .transform((value) => Math.round(value * 1e4) / 1e6)
+
+// The ranges match the API contract, which checks them again.
+export const botFormSchema = z.object({
+  name: z.string().trim().refine((value) => zBotSettings.shape.name.safeParse(value).success, "Inserisci un nome di al massimo 64 caratteri."),
+  market: z.string().trim().toUpperCase().refine((value) => zBotSettings.shape.market.safeParse(value).success, "Inserisci il simbolo del mercato, per esempio BTC."),
+  capitalUsd: z.string().trim().transform((value) => value.replace(",", "."))
+    .refine((value) => zBotSettings.shape.capitalUsd.safeParse(value).success && Number(value) > 0,
+      "Inserisci un importo maggiore di zero senza separatori delle migliaia, per esempio 1000 o 1000,50."),
+  entryTimeframe: zTimeframe,
+  trendTimeframe: zTimeframe,
+  fastPeriod: integer(2, 49),
+  slowPeriod: integer(3, 200),
+  signalPeriod: integer(2, 100),
+  atrPeriod: integer(2, 100),
+  stopAtrMultiple: decimal(0.01, 100),
+  takeProfitR: z.union([z.string().trim().length(0).transform(() => undefined), decimal(0.01, 100)], "Inserisci un numero tra 0,01 e 100, oppure lascia vuoto."),
+  riskPerTrade: percentage(5),
+  maxDailyLoss: percentage(20),
+  maxDrawdown: percentage(50),
+  maxDailyTrades: integer(1, 100),
+  leverage: integer(1, 10),
+}).superRefine((values, context) => {
+  const entry = timeframeMinutes[values.entryTimeframe], trend = timeframeMinutes[values.trendTimeframe]
+  if (trend <= entry || trend % entry !== 0) {
+    context.addIssue({ code: "custom", path: ["trendTimeframe"], message: "Scegli un periodo più lungo di quello di ingresso." })
+  }
+  if (values.slowPeriod <= values.fastPeriod) {
+    context.addIssue({ code: "custom", path: ["slowPeriod"], message: "La media lenta deve avere un periodo maggiore della veloce." })
+  }
+  if (values.riskPerTrade > values.maxDailyLoss) {
+    context.addIssue({ code: "custom", path: ["riskPerTrade"], message: "Non può superare la perdita massima giornaliera." })
+  }
+})
+
+export function botSettings(values: BotFormValues): BotSettings {
+  const {
+    name, market, capitalUsd, riskPerTrade, maxDailyLoss, maxDrawdown, maxDailyTrades, leverage, takeProfitR, ...strategy
+  } = botFormSchema.parse(values)
+  return {
+    name, mode: "paper", market, capitalUsd,
+    strategy: { kind: "emaAtrPullback", ...strategy, ...(takeProfitR === undefined ? {} : { takeProfitR }) },
+    risk: { riskPerTrade, maxDailyLoss, maxDrawdown, maxDailyTrades, leverage },
+  }
+}

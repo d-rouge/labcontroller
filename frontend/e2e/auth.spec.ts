@@ -1,31 +1,6 @@
 import { execFileSync } from "node:child_process"
-import AxeBuilder from "@axe-core/playwright"
-import { expect, test, type Page } from "@playwright/test"
-
-const dashboard = (page: Page) => page.getByRole("heading", { name: "Dashboard", exact: true })
-const loginButton = (page: Page) => page.getByRole("button", { name: "Accedi", exact: true })
-const usernameField = (page: Page) => page.getByRole("textbox", { name: "Nome utente" })
-const passwordField = (page: Page) => page.getByLabel("Password", { exact: true })
-
-function fixturePassword() {
-  const password = process.env.BROWSER_TEST_PASSWORD
-  if (!password) throw new Error("BROWSER_TEST_PASSWORD must be set by the browser test fixture")
-  return password
-}
-
-async function signIn(page: Page, username = "operator") {
-  await usernameField(page).fill(username)
-  await passwordField(page).fill(fixturePassword())
-  await loginButton(page).click()
-  await expect(dashboard(page)).toBeVisible()
-}
-
-async function checkAccessibility(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze()
-  expect(result.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([])
-}
+import { expect, test } from "@playwright/test"
+import { checkAccessibility, dashboard, fixturePassword, loginButton, passwordField, signIn, usernameField } from "./support"
 
 test("signs in by keyboard from a deep link and checks accessibility", async ({ page }) => {
   await page.goto("/dashboard")

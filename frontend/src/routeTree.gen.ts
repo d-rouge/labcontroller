@@ -13,6 +13,10 @@ import { Route as IndexRouteImport } from "./routes/index"
 import { Route as ProtectedRouteImport } from "./routes/_protected"
 import { Route as LoginRouteImport } from "./routes/login"
 import { Route as ProtectedDashboardRouteImport } from "./routes/_protected.dashboard"
+import { Route as ProtectedBotsIndexRouteImport } from "./routes/_protected.bots.index"
+import { Route as ProtectedBotsNewRouteImport } from "./routes/_protected.bots.new"
+import { Route as ProtectedBotsBotIdIndexRouteImport } from "./routes/_protected.bots.$botId.index"
+import { Route as ProtectedBotsBotIdEditRouteImport } from "./routes/_protected.bots.$botId.edit"
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -33,16 +37,44 @@ const ProtectedDashboardRoute = ProtectedDashboardRouteImport.update({
   path: "/dashboard",
   getParentRoute: () => ProtectedRoute,
 } as any)
+const ProtectedBotsIndexRoute = ProtectedBotsIndexRouteImport.update({
+  id: "/bots/",
+  path: "/bots/",
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedBotsNewRoute = ProtectedBotsNewRouteImport.update({
+  id: "/bots/new",
+  path: "/bots/new",
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedBotsBotIdIndexRoute = ProtectedBotsBotIdIndexRouteImport.update({
+  id: "/bots/$botId/",
+  path: "/bots/$botId/",
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedBotsBotIdEditRoute = ProtectedBotsBotIdEditRouteImport.update({
+  id: "/bots/$botId/edit",
+  path: "/bots/$botId/edit",
+  getParentRoute: () => ProtectedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
   "/login": typeof LoginRoute
   "/dashboard": typeof ProtectedDashboardRoute
+  "/bots/new": typeof ProtectedBotsNewRoute
+  "/bots/": typeof ProtectedBotsIndexRoute
+  "/bots/$botId/edit": typeof ProtectedBotsBotIdEditRoute
+  "/bots/$botId/": typeof ProtectedBotsBotIdIndexRoute
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/login": typeof LoginRoute
   "/dashboard": typeof ProtectedDashboardRoute
+  "/bots/new": typeof ProtectedBotsNewRoute
+  "/bots": typeof ProtectedBotsIndexRoute
+  "/bots/$botId/edit": typeof ProtectedBotsBotIdEditRoute
+  "/bots/$botId": typeof ProtectedBotsBotIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -50,13 +82,40 @@ export interface FileRoutesById {
   "/_protected": typeof ProtectedRouteWithChildren
   "/login": typeof LoginRoute
   "/_protected/dashboard": typeof ProtectedDashboardRoute
+  "/_protected/bots/new": typeof ProtectedBotsNewRoute
+  "/_protected/bots/": typeof ProtectedBotsIndexRoute
+  "/_protected/bots/$botId/edit": typeof ProtectedBotsBotIdEditRoute
+  "/_protected/bots/$botId/": typeof ProtectedBotsBotIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: "/" | "/login" | "/dashboard"
+  fullPaths:
+    | "/"
+    | "/login"
+    | "/dashboard"
+    | "/bots/new"
+    | "/bots/"
+    | "/bots/$botId/edit"
+    | "/bots/$botId/"
   fileRoutesByTo: FileRoutesByTo
-  to: "/" | "/login" | "/dashboard"
-  id: "__root__" | "/" | "/_protected" | "/login" | "/_protected/dashboard"
+  to:
+    | "/"
+    | "/login"
+    | "/dashboard"
+    | "/bots/new"
+    | "/bots"
+    | "/bots/$botId/edit"
+    | "/bots/$botId"
+  id:
+    | "__root__"
+    | "/"
+    | "/_protected"
+    | "/login"
+    | "/_protected/dashboard"
+    | "/_protected/bots/new"
+    | "/_protected/bots/"
+    | "/_protected/bots/$botId/edit"
+    | "/_protected/bots/$botId/"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -95,15 +154,51 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProtectedDashboardRouteImport
       parentRoute: typeof ProtectedRoute
     }
+    "/_protected/bots/": {
+      id: "/_protected/bots/"
+      path: "/bots"
+      fullPath: "/bots/"
+      preLoaderRoute: typeof ProtectedBotsIndexRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/bots/new": {
+      id: "/_protected/bots/new"
+      path: "/bots/new"
+      fullPath: "/bots/new"
+      preLoaderRoute: typeof ProtectedBotsNewRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/bots/$botId/": {
+      id: "/_protected/bots/$botId/"
+      path: "/bots/$botId"
+      fullPath: "/bots/$botId/"
+      preLoaderRoute: typeof ProtectedBotsBotIdIndexRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/bots/$botId/edit": {
+      id: "/_protected/bots/$botId/edit"
+      path: "/bots/$botId/edit"
+      fullPath: "/bots/$botId/edit"
+      preLoaderRoute: typeof ProtectedBotsBotIdEditRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
   }
 }
 
 interface ProtectedRouteChildren {
   ProtectedDashboardRoute: typeof ProtectedDashboardRoute
+  ProtectedBotsNewRoute: typeof ProtectedBotsNewRoute
+  ProtectedBotsIndexRoute: typeof ProtectedBotsIndexRoute
+  ProtectedBotsBotIdEditRoute: typeof ProtectedBotsBotIdEditRoute
+  ProtectedBotsBotIdIndexRoute: typeof ProtectedBotsBotIdIndexRoute
 }
 
 const ProtectedRouteChildren: ProtectedRouteChildren = {
   ProtectedDashboardRoute: ProtectedDashboardRoute,
+  ProtectedBotsNewRoute: ProtectedBotsNewRoute,
+  ProtectedBotsIndexRoute: ProtectedBotsIndexRoute,
+  ProtectedBotsBotIdEditRoute: ProtectedBotsBotIdEditRoute,
+  ProtectedBotsBotIdIndexRoute: ProtectedBotsBotIdIndexRoute,
 }
 
 const ProtectedRouteWithChildren = ProtectedRoute._addFileChildren(
