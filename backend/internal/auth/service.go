@@ -97,10 +97,17 @@ func (s *Service) Login(ctx context.Context, username, password, previousSession
 	id, idDigest := randomID()
 	scope, _ := randomID()
 	now := time.Now().UTC()
-	err = s.store.RotateSession(ctx, digest(previousSession), store.Session{
+	rotate := s.store.RotateActiveSession
+	if s.environment != nil {
+		rotate = s.store.RotateSession
+	}
+	err = rotate(ctx, digest(previousSession), store.Session{
 		Digest: idDigest, AccountID: account.ID, Scope: scope,
 		IdleExpiresAt: now.Add(s.idle), AbsoluteExpiresAt: now.Add(s.absolute),
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		return "", "", ErrInvalidLogin
+	}
 	if err != nil {
 		return "", account.Username, fmt.Errorf("establish session: %w", err)
 	}

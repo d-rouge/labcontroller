@@ -208,3 +208,58 @@ func TestSetAccountRole(t *testing.T) {
 		t.Fatalf("missing account: %v", err)
 	}
 }
+
+func TestSuspensionRevokesConcurrentLogin(t *testing.T) {
+	s, _ := setup(t)
+	ctx := t.Context()
+	account, err := s.CreateAccount(ctx, "operator", RoleUser, PasswordHash{Version: 1, Salt: []byte("salt"), Key: []byte("hash")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	session := Session{Digest: []byte("digest"), AccountID: account.ID, Scope: "scope", IdleExpiresAt: now.Add(time.Minute), AbsoluteExpiresAt: now.Add(time.Hour)}
+
+	// Hold a login open after it wrote its session, until the suspension waits for it.
+	login, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = login.Rollback(context.WithoutCancel(ctx)) }()
+	var pid int
+	if err := login.QueryRow(ctx, `SELECT pg_backend_pid() FROM lab_accounts WHERE id=$1 AND active FOR SHARE`, account.ID).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	if err := rotateSession(ctx, login, nil, session); err != nil {
+		t.Fatal(err)
+	}
+	suspended := make(chan error, 1)
+	go func() {
+		_, err := s.SetAccountActive(ctx, account.ID, false)
+		suspended <- err
+	}()
+	for blocked := false; !blocked; {
+		select {
+		case err := <-suspended:
+			t.Fatalf("suspension did not wait for the login: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, pid).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := login.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-suspended; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RotateActiveSession(ctx, nil, session); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("suspended account received a session: %v", err)
+	}
+	if _, err := s.SetAccountActive(ctx, account.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TouchSession(ctx, session.Digest, time.Minute); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("session survived the suspension: %v", err)
+	}
+}

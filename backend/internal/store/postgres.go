@@ -150,23 +150,56 @@ func (s *Store) ListAccounts(ctx context.Context, after string, limit int) ([]Ac
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Account, error) { return scanAccount(row) })
 }
 
-// SetAccountActive suspends or reactivates an account. Suspending removes its sessions in the same statement.
+// SetAccountActive suspends or reactivates an account. Suspending removes its sessions.
 func (s *Store) SetAccountActive(ctx context.Context, id string, active bool) (Account, error) {
-	return scanAccount(s.pool.QueryRow(ctx, `WITH changed AS (UPDATE lab_accounts SET active=$2 WHERE id=$1 RETURNING `+accountColumns+`),
-		revoked AS (DELETE FROM lab_sessions WHERE NOT $2 AND account_id IN (SELECT id FROM changed))
-		SELECT `+accountColumns+` FROM changed`, id, active))
+	return s.changeAccount(ctx, !active, `UPDATE lab_accounts SET active=$2 WHERE id=$1 RETURNING `+accountColumns, id, active)
 }
 
-// SetAccountRole changes the role and removes the sessions of the account in the same statement.
+// SetAccountRole changes the role and removes the sessions of the account.
 func (s *Store) SetAccountRole(ctx context.Context, username string, role Role) error {
-	_, err := scanAccount(s.pool.QueryRow(ctx, `WITH changed AS (UPDATE lab_accounts SET role=$2 WHERE username=$1 RETURNING `+accountColumns+`),
-		revoked AS (DELETE FROM lab_sessions WHERE account_id IN (SELECT id FROM changed))
-		SELECT `+accountColumns+` FROM changed`, username, role))
+	_, err := s.changeAccount(ctx, true, `UPDATE lab_accounts SET role=$2 WHERE username=$1 RETURNING `+accountColumns, username, role)
 	return err
 }
+
+// changeAccount deletes the sessions in a statement of its own. The update waits for logins that hold the
+// account row, and only a later statement sees the sessions they committed meanwhile.
+func (s *Store) changeAccount(ctx context.Context, revoke bool, update string, args ...any) (Account, error) {
+	var account Account
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if account, err = scanAccount(tx.QueryRow(ctx, update, args...)); err != nil || !revoke {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM lab_sessions WHERE account_id=$1`, account.ID)
+		return err
+	})
+	return account, err
+}
+
+// RotateActiveSession is RotateSession for a stored account. It returns ErrNotFound unless the account is active,
+// and holds the account row so that a concurrent suspension also removes the new session.
+func (s *Store) RotateActiveSession(ctx context.Context, previous []byte, session Session) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var id string
+		if err := tx.QueryRow(ctx, `SELECT id FROM lab_accounts WHERE id=$1 AND active FOR SHARE`, session.AccountID).Scan(&id); err != nil {
+			return classify(err)
+		}
+		return rotateSession(ctx, tx, previous, session)
+	})
+}
+
+// RotateSession does not check the account, for identities that are not stored.
 func (s *Store) RotateSession(ctx context.Context, previous []byte, session Session) error {
+	return rotateSession(ctx, s.pool, previous, session)
+}
+
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func rotateSession(ctx context.Context, db execer, previous []byte, session Session) error {
 	// UPDATE or INSERT is one statement; the previous bearer disappears atomically.
-	_, err := s.pool.Exec(ctx, `WITH replaced AS (UPDATE lab_sessions SET digest=$2, account_id=$3, scope=$4, idle_expires_at=$5, absolute_expires_at=$6 WHERE digest=$1 RETURNING digest) INSERT INTO lab_sessions(digest,account_id,scope,idle_expires_at,absolute_expires_at) SELECT $2,$3,$4,$5,$6 WHERE NOT EXISTS (SELECT 1 FROM replaced)`, previous, session.Digest, session.AccountID, session.Scope, session.IdleExpiresAt, session.AbsoluteExpiresAt)
+	_, err := db.Exec(ctx, `WITH replaced AS (UPDATE lab_sessions SET digest=$2, account_id=$3, scope=$4, idle_expires_at=$5, absolute_expires_at=$6 WHERE digest=$1 RETURNING digest) INSERT INTO lab_sessions(digest,account_id,scope,idle_expires_at,absolute_expires_at) SELECT $2,$3,$4,$5,$6 WHERE NOT EXISTS (SELECT 1 FROM replaced)`, previous, session.Digest, session.AccountID, session.Scope, session.IdleExpiresAt, session.AbsoluteExpiresAt)
 	return err
 }
 func (s *Store) TouchSession(ctx context.Context, digest []byte, idle time.Duration) (Session, error) {

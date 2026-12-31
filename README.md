@@ -36,7 +36,14 @@ Use Go 1.27.5, Node.js 24.22.1, npm 11.19.1, and PostgreSQL 17. The backend uses
 | `SPA_DIR` | Path to the Vite build. Required in production. |
 | `SESSION_IDLE`, `SESSION_ABSOLUTE` | Idle and absolute session limits. Defaults are `30m` and `8h`. |
 
-When `DATABASE_MIGRATION_URL` is provided, the API connects with that separate identity, applies pending migrations, closes the migration connection and verifies the schema before accepting requests. A failure prevents startup. Both URLs must identify the same host, port, database and effective schema. Without this variable, the API checks the existing schema and does not apply migrations. The migration role needs permission to create schema objects. Configure its default privileges so newly created objects are accessible to the other roles: the runtime role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `active` column on `lab_accounts`, SELECT, INSERT and UPDATE on `lab_bots`, and SELECT, INSERT, UPDATE and DELETE on `lab_sessions`; the account role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `role` column on `lab_accounts`, and SELECT and DELETE on `lab_sessions`. Grant schema USAGE to both roles. Run `make migrate` separately when the deployment manages migrations outside the application.
+When `DATABASE_MIGRATION_URL` is provided, the API connects with that separate identity, applies pending migrations, closes the migration connection and verifies the schema before accepting requests. A failure prevents startup. Both URLs must identify the same host, port, database and effective schema. Without this variable, the API checks the existing schema and does not apply migrations. The migration role needs permission to create schema objects. Configure its default privileges so newly created objects are accessible to the other roles: the runtime role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `active` column on `lab_accounts`, SELECT, INSERT and UPDATE on `lab_bots`, and SELECT, INSERT, UPDATE and DELETE on `lab_sessions`; the account role needs SELECT on `lab_schema_migrations`, SELECT, INSERT and UPDATE of the `role` column on `lab_accounts`, and SELECT and DELETE on `lab_sessions`. Grant schema USAGE to both roles. PostgreSQL default privileges cannot cover single columns, so grant those two after the migration that creates them, with your role names:
+
+```sql
+GRANT UPDATE (active) ON lab_accounts TO runtime_role;
+GRANT UPDATE (role) ON lab_accounts TO account_role;
+```
+
+Run `make migrate` separately when the deployment manages migrations outside the application.
 
 Create the first administrator with `account create <username> admin`. Without a role, the command creates a `user`. Administrators can then manage accounts through the API. `account set-role <username> <admin|user>` changes a role and signs the account out.
 

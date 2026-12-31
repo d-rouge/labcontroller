@@ -8,6 +8,7 @@ import (
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/contract"
 	"github.com/d-rouge/labcontroller/internal/store"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // apiError is a rejection that the strict handler turns into a problem response.
@@ -66,9 +67,20 @@ func (s *api) storeError(ctx context.Context, err error, action, target, notFoun
 		failure = apiError{http.StatusConflict, "username_taken"}
 	case errors.Is(err, auth.ErrBusy):
 		failure = apiError{http.StatusTooManyRequests, "rate_limited"}
+	default:
+		s.logger.Error("storage operation failed", "action", action, "cause", storageCause(err), "requestId", requestID(ctx))
 	}
 	s.record(ctx, action, target, failure.code)
 	return failure
+}
+
+// storageCause omits the PostgreSQL message, which can quote stored or submitted values.
+func storageCause(err error) string {
+	var pgerr *pgconn.PgError
+	if errors.As(err, &pgerr) {
+		return "SQLSTATE " + pgerr.Code
+	}
+	return err.Error()
 }
 
 const defaultPageSize = 50
