@@ -57,6 +57,16 @@ CREATE INDEX lab_journal_entries_owner ON lab_journal_entries (owner_id, day, cr
 	// Trades live in the execution plane, so nothing here checks that this one exists.
 	// It identifies a trade only together with bot_id: queries ignore it once the bot is gone.
 	`ALTER TABLE lab_journal_entries ADD COLUMN trade_id text CHECK (char_length(trade_id) BETWEEN 1 AND 128)`,
+
+	// Each account pays with its own key, sealed with a secret that the database does not hold. The key goes away with the account.
+	`CREATE TABLE lab_assistant_settings (
+	owner_id text PRIMARY KEY REFERENCES lab_accounts (id) ON DELETE CASCADE,
+	service text NOT NULL CHECK (service <> ''),
+	model text NOT NULL CHECK (model <> ''),
+	sealed_key bytea NOT NULL CHECK (octet_length(sealed_key) BETWEEN 29 AND 1024),
+	daily_questions integer NOT NULL CHECK (daily_questions BETWEEN 1 AND 1000),
+	updated_at timestamptz NOT NULL DEFAULT now()
+)`,
 }
 
 // Migrate applies the pending versions atomically. Call with a dedicated migration role.
@@ -112,7 +122,8 @@ func (s *Store) CheckSchema(ctx context.Context) error {
 		to_regclass('lab_bots') IS NOT NULL AND
 		to_regclass('lab_bots_owner') IS NOT NULL AND
 		to_regclass('lab_journal_entries') IS NOT NULL AND
-		to_regclass('lab_journal_entries_owner') IS NOT NULL`).Scan(&complete)
+		to_regclass('lab_journal_entries_owner') IS NOT NULL AND
+		to_regclass('lab_assistant_settings') IS NOT NULL`).Scan(&complete)
 	if err != nil {
 		return fmt.Errorf("check schema tables: %w", err)
 	}

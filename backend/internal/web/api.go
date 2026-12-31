@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/d-rouge/labcontroller/internal/assistant"
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/contract"
 	"github.com/d-rouge/labcontroller/internal/controller"
@@ -36,7 +35,7 @@ type api struct {
 	auth          *auth.Service
 	store         *store.Store
 	controller    *controller.Client
-	assistant     *assistant.Assistant
+	assistant     AssistantOptions
 	logger        *slog.Logger
 	publicOrigin  string
 	secureCookies bool
@@ -54,9 +53,8 @@ type requestState struct {
 }
 
 // NewAPI accepts a nil client: then every operation that needs the bot controller fails with controller_not_configured.
-// Without an assistant, questions fail with assistant_not_configured.
-func NewAPI(ctx context.Context, service *auth.Service, repository *store.Store, client *controller.Client, helper *assistant.Assistant, logger *slog.Logger, publicOrigin string) (http.Handler, error) {
-	if service == nil || repository == nil || logger == nil || publicOrigin == "" {
+func NewAPI(ctx context.Context, service *auth.Service, repository *store.Store, client *controller.Client, helper AssistantOptions, logger *slog.Logger, publicOrigin string) (http.Handler, error) {
+	if service == nil || repository == nil || logger == nil || publicOrigin == "" || helper.Limits == nil || helper.Services == nil {
 		return nil, errors.New("invalid API dependencies")
 	}
 	s := &api{

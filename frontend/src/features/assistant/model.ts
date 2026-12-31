@@ -1,4 +1,6 @@
-import type { AssistantAnswer, AssistantExchange, AssistantSource } from "@/api/generated/types.gen"
+import type {
+  AssistantAnswer, AssistantChoiceWritable, AssistantExchange, AssistantService, AssistantSettings, AssistantSource,
+} from "@/api/generated/types.gen"
 import { formatDay } from "@/features/journal/format"
 import { modes } from "@/features/portfolio/modes"
 import { periods } from "@/features/portfolio/values"
@@ -57,4 +59,32 @@ export function sourceLabel({ kind, mode, period, botName, entryTitle, text, tag
     journalEntry: ["Nota del journal", entryTitle],
   }
   return details[kind].filter(Boolean).join(", ")
+}
+
+export type SettingsValues = { service: AssistantService; model: string; dailyQuestions: string; apiKey: string }
+export type SettingsErrors = Partial<Record<keyof SettingsValues, string>>
+
+export function initialSettings({ current, services }: AssistantSettings): SettingsValues {
+  const first = services[0]
+  return {
+    service: current?.service ?? first?.service ?? "openai",
+    model: current?.model ?? first?.models[0] ?? "",
+    dailyQuestions: String(current?.dailyQuestions ?? 30),
+    apiKey: "",
+  }
+}
+
+export function checkSettings({ model, dailyQuestions, apiKey }: SettingsValues, keepsKey: boolean): SettingsErrors {
+  const errors: SettingsErrors = {}
+  const key = apiKey.trim()
+  if (!key && !keepsKey) errors.apiKey = "Inserisci la chiave API."
+  else if (key && !/^[!-~]{8,500}$/.test(key)) errors.apiKey = "La chiave non è valida. Copiala di nuovo dal sito del fornitore."
+  if (!/^[a-z0-9][a-z0-9._:-]{0,99}$/.test(model.trim())) errors.model = "Scrivi il nome del modello come lo indica il fornitore."
+  if (!/^\d{1,4}$/.test(dailyQuestions.trim()) || Number(dailyQuestions) < 1 || Number(dailyQuestions) > 1000) errors.dailyQuestions = "Inserisci un numero intero da 1 a 1000."
+  return errors
+}
+
+export function settingsChoice({ service, model, dailyQuestions, apiKey }: SettingsValues): AssistantChoiceWritable {
+  const key = apiKey.trim()
+  return { service, model: model.trim(), dailyQuestions: Number(dailyQuestions), ...(key && { apiKey: key }) }
 }

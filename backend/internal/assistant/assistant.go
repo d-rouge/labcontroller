@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sync"
 	"time"
 )
@@ -15,9 +14,7 @@ import (
 const AnswerTimeout = 110 * time.Second
 
 const (
-	// MaxDailyQuestions keeps a mistyped limit from removing the limit.
-	MaxDailyQuestions = 1000
-	parallelAnswers   = 4
+	parallelAnswers = 4
 )
 
 // Reasons to refuse a question before anything is sent.
@@ -31,6 +28,8 @@ var (
 var (
 	ErrRefused    = errors.New("the AI service declined to answer")
 	ErrIncomplete = errors.New("the AI service gave no complete answer")
+	// ErrKeyRejected needs an administrator: the key is wrong, revoked or expired.
+	ErrKeyRejected = errors.New("the AI service rejected the key")
 )
 
 // Exchange is an earlier question of the conversation with its answer.
@@ -65,16 +64,12 @@ type Usage struct{ Input, CacheRead, CacheWrite, Output int64 }
 // Provider is an AI service. Answer calls the tools one at a time, for as long as the model asks for them.
 // It returns the usage also when it fails.
 type Provider interface {
-	Name() string
-	Model() string
 	Answer(ctx context.Context, request Request) (string, Usage, error)
 }
 
-// Assistant limits the use of a provider. The counts live in memory, so a restart clears them.
-type Assistant struct {
-	Provider
-	daily int
-	now   func() time.Time
+// Limits counts the questions of the accounts, each of which sets its own daily limit. The counts live in memory, so a restart clears them.
+type Limits struct {
+	now func() time.Time
 
 	mu      sync.Mutex
 	day     time.Time
@@ -82,26 +77,20 @@ type Assistant struct {
 	running map[string]bool
 }
 
-func New(provider Provider, dailyQuestions int) (*Assistant, error) {
-	if provider == nil || dailyQuestions < 1 || dailyQuestions > MaxDailyQuestions {
-		return nil, fmt.Errorf("the daily questions of the assistant must be between 1 and %d", MaxDailyQuestions)
-	}
-	return &Assistant{Provider: provider, daily: dailyQuestions, now: time.Now, asked: map[string]int{}, running: map[string]bool{}}, nil
+func NewLimits() *Limits {
+	return &Limits{now: time.Now, asked: map[string]int{}, running: map[string]bool{}}
 }
 
-// DailyQuestions is how many questions each account can ask per day in UTC.
-func (a *Assistant) DailyQuestions() int { return a.daily }
-
-// Remaining is how many questions the account can still ask today.
-func (a *Assistant) Remaining(account string) int {
+// Remaining is how many questions the account can still ask today, in UTC.
+func (a *Limits) Remaining(account string, daily int) int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.startDay()
-	return a.daily - a.asked[account]
+	return max(daily-a.asked[account], 0)
 }
 
 // startDay forgets the counts of the previous day. The caller holds the lock.
-func (a *Assistant) startDay() {
+func (a *Limits) startDay() {
 	if today := a.now().UTC().Truncate(24 * time.Hour); !today.Equal(a.day) {
 		a.day = today
 		clear(a.asked)
@@ -110,14 +99,14 @@ func (a *Assistant) startDay() {
 
 // Reserve counts a question of the account, which stays counted even if it then fails: the service may charge for it anyway.
 // The caller must call release when the answer is complete.
-func (a *Assistant) Reserve(account string) (release func(), err error) {
+func (a *Limits) Reserve(account string, daily int) (release func(), err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.startDay()
 	switch {
 	case a.running[account]:
 		return nil, ErrBusy
-	case a.asked[account] >= a.daily:
+	case a.asked[account] >= daily:
 		return nil, ErrDailyLimit
 	case len(a.running) >= parallelAnswers:
 		return nil, ErrOverloaded

@@ -49,6 +49,10 @@ var permissions = map[string]auth.Permission{
 	"ListAccounts":       auth.ManageAccounts,
 	"CreateAccount":      auth.ManageAccounts,
 	"UpdateAccount":      auth.ManageAccounts,
+
+	"GetAssistantSettings":    auth.UseAssistant,
+	"SaveAssistantSettings":   auth.UseAssistant,
+	"DeleteAssistantSettings": auth.UseAssistant,
 }
 
 // authorize denies operations that are missing from both maps.

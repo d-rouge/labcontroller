@@ -407,12 +407,45 @@ export const zMarketList = z.object({
     items: z.array(zMarket)
 });
 
+export const zAssistantService = z.enum([
+    'openai',
+    'anthropic',
+    'deepseek'
+]);
+
 export const zAssistantStatus = z.object({
     enabled: z.boolean(),
+    service: zAssistantService.optional(),
     provider: z.string().optional(),
     model: z.string().optional(),
     dailyQuestions: z.int().gte(1).optional(),
     remainingQuestions: z.int().gte(0).optional()
+});
+
+export const zAssistantChoice = z.object({
+    service: zAssistantService,
+    model: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9._:-]*$/),
+    dailyQuestions: z.int().gte(1).lte(1000)
+});
+
+export const zAssistantServiceOption = z.object({
+    service: zAssistantService,
+    name: z.string(),
+    models: z.array(z.string()).min(1)
+});
+
+export const zAssistantCurrentService = z.object({
+    service: zAssistantService,
+    model: z.string(),
+    dailyQuestions: z.int(),
+    keyReadable: z.boolean(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zAssistantSettings = z.object({
+    encryptionReady: z.boolean(),
+    services: z.array(zAssistantServiceOption),
+    current: zAssistantCurrentService.optional()
 });
 
 export const zAssistantExchange = z.object({
@@ -421,6 +454,8 @@ export const zAssistantExchange = z.object({
 });
 
 export const zAssistantQuestion = z.object({
+    service: zAssistantService,
+    model: z.string().min(1).max(100),
     question: z.string().min(1).max(2000).regex(/\S/),
     history: z.array(zAssistantExchange).max(6),
     includeJournal: z.boolean()
@@ -477,6 +512,13 @@ export const zNewAccountWritable = z.object({
     username: z.string().min(3).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/),
     password: z.string().min(15).max(128),
     role: zRole
+});
+
+export const zAssistantChoiceWritable = z.object({
+    service: zAssistantService,
+    model: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9._:-]*$/),
+    dailyQuestions: z.int().gte(1).lte(1000),
+    apiKey: z.string().min(8).max(500).regex(/^[!-~]+$/).optional()
 });
 
 /**
@@ -668,6 +710,23 @@ export const zAskAssistantBody = zAssistantQuestion;
  * The answer and the data it is based on.
  */
 export const zAskAssistantResponse = zAssistantAnswer;
+
+/**
+ * The account has no AI service. The response has no content.
+ */
+export const zDeleteAssistantSettingsResponse = z.void();
+
+/**
+ * The current choice and the available services.
+ */
+export const zGetAssistantSettingsResponse = zAssistantSettings;
+
+export const zSaveAssistantSettingsBody = zAssistantChoiceWritable;
+
+/**
+ * The saved choice.
+ */
+export const zSaveAssistantSettingsResponse = zAssistantSettings;
 
 export const zListAccountsQuery = z.object({
     limit: z.int().gte(1).lte(100).optional().default(50),

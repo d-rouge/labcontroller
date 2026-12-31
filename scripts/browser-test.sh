@@ -76,7 +76,7 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
 done
 
 CONTROLLER_URL="$(cat "$run_dir/controller-url")" CONTROLLER_TOKEN=fixture-controller-token-of-32-characters \
-  ASSISTANT_URL="$(cat "$run_dir/assistant-url")" ASSISTANT_API_KEY=fixture-assistant-key \
+  ASSISTANT_TEST_URL="$(cat "$run_dir/assistant-url")" ASSISTANT_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
   APP_MODE=development LISTEN_ADDR="127.0.0.1:$browser_port" PUBLIC_ORIGIN="http://127.0.0.1:$browser_port" \
   DATABASE_URL="$browser_database_url" SPA_DIR="$PWD/frontend/dist" \
   SESSION_IDLE=2m SESSION_ABSOLUTE=30m "$run_dir/api" >"$run_dir/api.log" 2>&1 &

@@ -552,19 +552,60 @@ export type MarketList = {
 
 export type AssistantStatus = {
     /**
-     * False until whoever installs the panel configures an AI service. The other fields are then absent.
+     * False until the account has an AI service with a usable key. The other fields are then absent.
      */
     enabled: boolean;
+    service?: AssistantService;
     /**
      * Company that receives the questions and the data.
      */
     provider?: string;
     model?: string;
     /**
-     * Questions each account can ask per day in UTC.
+     * Questions the account can ask per day in UTC.
      */
     dailyQuestions?: number;
     remainingQuestions?: number;
+};
+
+export type AssistantService = 'openai' | 'anthropic' | 'deepseek';
+
+export type AssistantChoice = {
+    service: AssistantService;
+    model: string;
+    /**
+     * Limit that the account sets for itself, per day in UTC.
+     */
+    dailyQuestions: number;
+};
+
+export type AssistantSettings = {
+    /**
+     * Whether the server has the encryption key that is needed to store a key.
+     */
+    encryptionReady: boolean;
+    services: Array<AssistantServiceOption>;
+    current?: AssistantCurrentService;
+};
+
+export type AssistantServiceOption = {
+    service: AssistantService;
+    name: string;
+    /**
+     * Suggested models, the default first. Others are accepted too.
+     */
+    models: Array<string>;
+};
+
+export type AssistantCurrentService = {
+    service: AssistantService;
+    model: string;
+    dailyQuestions: number;
+    /**
+     * False when the encryption key of the server has changed. The key must then be entered again.
+     */
+    keyReadable: boolean;
+    updatedAt: string;
 };
 
 export type AssistantExchange = {
@@ -573,6 +614,11 @@ export type AssistantExchange = {
 };
 
 export type AssistantQuestion = {
+    service: AssistantService;
+    /**
+     * With service, what the user was told about where the data goes. The question fails if it is no longer true.
+     */
+    model: string;
     question: string;
     /**
      * Earlier exchanges of the same conversation, oldest first.
@@ -640,6 +686,16 @@ export type NewAccountWritable = {
     username: string;
     password: string;
     role: Role;
+};
+
+export type AssistantChoiceWritable = {
+    service: AssistantService;
+    model: string;
+    /**
+     * Limit that the account sets for itself, per day in UTC.
+     */
+    dailyQuestions: number;
+    apiKey?: string;
 };
 
 /**
@@ -1805,6 +1861,149 @@ export type AskAssistantResponses = {
 };
 
 export type AskAssistantResponse = AskAssistantResponses[keyof AskAssistantResponses];
+
+export type DeleteAssistantSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/settings';
+};
+
+export type DeleteAssistantSettingsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type DeleteAssistantSettingsError = DeleteAssistantSettingsErrors[keyof DeleteAssistantSettingsErrors];
+
+export type DeleteAssistantSettingsResponses = {
+    /**
+     * The account has no AI service. The response has no content.
+     */
+    204: void;
+};
+
+export type DeleteAssistantSettingsResponse = DeleteAssistantSettingsResponses[keyof DeleteAssistantSettingsResponses];
+
+export type GetAssistantSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/settings';
+};
+
+export type GetAssistantSettingsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetAssistantSettingsError = GetAssistantSettingsErrors[keyof GetAssistantSettingsErrors];
+
+export type GetAssistantSettingsResponses = {
+    /**
+     * The current choice and the available services.
+     */
+    200: AssistantSettings;
+};
+
+export type GetAssistantSettingsResponse = GetAssistantSettingsResponses[keyof GetAssistantSettingsResponses];
+
+export type SaveAssistantSettingsData = {
+    body: AssistantChoiceWritable;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/settings';
+};
+
+export type SaveAssistantSettingsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type SaveAssistantSettingsError = SaveAssistantSettingsErrors[keyof SaveAssistantSettingsErrors];
+
+export type SaveAssistantSettingsResponses = {
+    /**
+     * The saved choice.
+     */
+    200: AssistantSettings;
+};
+
+export type SaveAssistantSettingsResponse = SaveAssistantSettingsResponses[keyof SaveAssistantSettingsResponses];
 
 export type ListAccountsData = {
     body?: never;

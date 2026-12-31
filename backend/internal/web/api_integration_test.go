@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,7 +21,7 @@ import (
 
 	"github.com/d-rouge/labcontroller/internal/assistant"
 	"github.com/d-rouge/labcontroller/internal/assistant/assistanttest"
-	"github.com/d-rouge/labcontroller/internal/assistant/claude"
+	"github.com/d-rouge/labcontroller/internal/assistant/services"
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/contract"
 	"github.com/d-rouge/labcontroller/internal/controller"
@@ -123,26 +124,21 @@ func setup(t *testing.T) harness {
 	}
 }
 
-// newAssistant accepts few questions per day, so that a test can use them up.
-func newAssistant(t *testing.T, address string) *assistant.Assistant {
+func newAssistant(t *testing.T, address string) AssistantOptions {
 	t.Helper()
-	provider, err := claude.New(address, assistanttest.Key, claude.DefaultModel)
+	vault, err := assistant.NewVault(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	helper, err := assistant.New(provider, 5)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return helper
+	return AssistantOptions{Vault: vault, Limits: assistant.NewLimits(), Services: services.NewConnector(address)}
 }
 
 func newAuthHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount, client *controller.Client) http.Handler {
 	t.Helper()
-	return newHandler(t, repository, environment, client, nil)
+	return newHandler(t, repository, environment, client, AssistantOptions{Limits: assistant.NewLimits(), Services: services.NewConnector("http://127.0.0.1:1")})
 }
 
-func newHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount, client *controller.Client, helper *assistant.Assistant) http.Handler {
+func newHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount, client *controller.Client, helper AssistantOptions) http.Handler {
 	t.Helper()
 	ctx := t.Context()
 	service, err := auth.NewService(repository, time.Minute, time.Hour, environment)
