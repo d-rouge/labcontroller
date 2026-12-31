@@ -11,6 +11,95 @@ export const zSession = z.object({
     expiresAt: z.iso.datetime()
 });
 
+/**
+ * Opaque identifier assigned by the server.
+ */
+export const zResourceId = z.string().regex(/^[0-9a-f]{32}$/);
+
+/**
+ * Both roles manage their own bots. The admin role also manages accounts and gives no access to other accounts' bots.
+ */
+export const zRole = z.enum(['admin', 'user']);
+
+export const zAccount = z.object({
+    id: zResourceId,
+    username: z.string(),
+    role: zRole,
+    active: z.boolean()
+});
+
+export const zAccountPage = z.object({
+    items: z.array(zAccount).max(100),
+    next: zResourceId.optional()
+});
+
+export const zNewAccount = z.object({
+    username: z.string().min(3).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/),
+    role: zRole
+});
+
+export const zAccountUpdate = z.object({
+    active: z.boolean()
+});
+
+/**
+ * Only simulated trading is available.
+ */
+export const zBotMode = z.enum(['paper']);
+
+export const zTimeframe = z.enum([
+    '1m',
+    '5m',
+    '15m',
+    '30m',
+    '1h',
+    '4h',
+    '1d'
+]);
+
+/**
+ * EMA/ATR pullback. The trend timeframe must be a longer multiple of the entry timeframe and the slow period
+ * must exceed the fast period, otherwise the request fails with the code invalid_strategy.
+ *
+ */
+export const zEmaAtrStrategy = z.object({
+    kind: z.enum(['emaAtrPullback']),
+    entryTimeframe: zTimeframe,
+    trendTimeframe: zTimeframe,
+    fastPeriod: z.int().gte(2).lte(49),
+    slowPeriod: z.int().gte(3).lte(200),
+    signalPeriod: z.int().gte(2).lte(100),
+    atrPeriod: z.int().gte(2).lte(100),
+    stopAtrMultiple: z.number().gte(0.01).lte(100),
+    takeProfitR: z.number().gte(0.01).lte(100).optional()
+});
+
+export const zBotSettings = z.object({
+    name: z.string().min(1).max(64).regex(/^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$/),
+    mode: zBotMode,
+    market: z.string().regex(/^[A-Za-z0-9]{1,20}$/),
+    capitalUsd: z.string().regex(/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/),
+    strategy: zEmaAtrStrategy
+});
+
+export const zBotUpdate = z.object({
+    revision: z.coerce.bigint().gte(BigInt(1)).max(BigInt('9223372036854775807'), { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
+    settings: zBotSettings
+});
+
+export const zBot = z.object({
+    id: zResourceId,
+    revision: z.coerce.bigint().gte(BigInt(1)).max(BigInt('9223372036854775807'), { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
+    settings: zBotSettings,
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zBotPage = z.object({
+    items: z.array(zBot).max(100),
+    next: zResourceId.optional()
+});
+
 export const zProblem = z.object({
     type: z.string(),
     title: z.string(),
@@ -23,6 +112,26 @@ export const zLoginCredentialsWritable = z.object({
     username: z.string().min(3).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/),
     password: z.string().min(1).max(128)
 });
+
+export const zNewAccountWritable = z.object({
+    username: z.string().min(3).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/),
+    password: z.string().min(15).max(128),
+    role: zRole
+});
+
+/**
+ * Maximum number of items to return.
+ */
+export const zLimit = z.int().gte(1).lte(100).default(50);
+
+/**
+ * The next value of the previous page. An ID that is not in the list returns an empty page.
+ */
+export const zAfter = zResourceId;
+
+export const zBotId = zResourceId;
+
+export const zAccountId = zResourceId;
 
 export const zLoginBody = zLoginCredentialsWritable;
 
@@ -40,3 +149,68 @@ export const zGetSessionResponse = zSession;
  * Session revoked. The response has no content.
  */
 export const zLogoutResponse = z.void();
+
+export const zListBotsQuery = z.object({
+    limit: z.int().gte(1).lte(100).optional().default(50),
+    after: zResourceId.optional()
+});
+
+/**
+ * One page of bots.
+ */
+export const zListBotsResponse = zBotPage;
+
+export const zCreateBotBody = zBotSettings;
+
+/**
+ * Bot saved.
+ */
+export const zCreateBotResponse = zBot;
+
+export const zGetBotPath = z.object({
+    botId: zResourceId
+});
+
+/**
+ * The bot.
+ */
+export const zGetBotResponse = zBot;
+
+export const zUpdateBotBody = zBotUpdate;
+
+export const zUpdateBotPath = z.object({
+    botId: zResourceId
+});
+
+/**
+ * Bot updated. The revision has increased by one.
+ */
+export const zUpdateBotResponse = zBot;
+
+export const zListAccountsQuery = z.object({
+    limit: z.int().gte(1).lte(100).optional().default(50),
+    after: zResourceId.optional()
+});
+
+/**
+ * One page of accounts.
+ */
+export const zListAccountsResponse = zAccountPage;
+
+export const zCreateAccountBody = zNewAccountWritable;
+
+/**
+ * Account created.
+ */
+export const zCreateAccountResponse = zAccount;
+
+export const zUpdateAccountBody = zAccountUpdate;
+
+export const zUpdateAccountPath = z.object({
+    accountId: zResourceId
+});
+
+/**
+ * Account updated.
+ */
+export const zUpdateAccountResponse = zAccount;

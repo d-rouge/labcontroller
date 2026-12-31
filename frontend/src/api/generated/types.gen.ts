@@ -22,6 +22,117 @@ export type Session = {
     expiresAt: string;
 };
 
+/**
+ * Opaque identifier assigned by the server.
+ */
+export type ResourceId = string;
+
+/**
+ * Both roles manage their own bots. The admin role also manages accounts and gives no access to other accounts' bots.
+ */
+export type Role = 'admin' | 'user';
+
+export type Account = {
+    id: ResourceId;
+    username: string;
+    role: Role;
+    /**
+     * Suspended accounts cannot sign in.
+     */
+    active: boolean;
+};
+
+export type AccountPage = {
+    items: Array<Account>;
+    /**
+     * Pass as after to read the next page. Absent on the last page.
+     */
+    next?: ResourceId;
+};
+
+export type NewAccount = {
+    /**
+     * Case-insensitive local username, stored in lowercase.
+     */
+    username: string;
+    role: Role;
+};
+
+export type AccountUpdate = {
+    active: boolean;
+};
+
+/**
+ * Only simulated trading is available.
+ */
+export type BotMode = 'paper';
+
+export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d';
+
+/**
+ * EMA/ATR pullback. The trend timeframe must be a longer multiple of the entry timeframe and the slow period
+ * must exceed the fast period, otherwise the request fails with the code invalid_strategy.
+ *
+ */
+export type EmaAtrStrategy = {
+    kind: 'emaAtrPullback';
+    entryTimeframe: Timeframe;
+    trendTimeframe: Timeframe;
+    fastPeriod: number;
+    slowPeriod: number;
+    signalPeriod: number;
+    atrPeriod: number;
+    /**
+     * Stop distance as a multiple of the ATR.
+     */
+    stopAtrMultiple: number;
+    /**
+     * Target as a multiple of the initial risk. Omit it to trade without a target.
+     */
+    takeProfitR?: number;
+};
+
+export type BotSettings = {
+    /**
+     * Label chosen by the owner, without control characters or surrounding spaces. It does not have to be unique.
+     */
+    name: string;
+    mode: BotMode;
+    /**
+     * Market symbol, such as BTC. The server does not check that a venue lists it.
+     */
+    market: string;
+    /**
+     * Allocated capital in US dollars as a decimal string greater than zero. Responses always carry two decimals.
+     */
+    capitalUsd: string;
+    strategy: EmaAtrStrategy;
+};
+
+export type BotUpdate = {
+    /**
+     * The revision the change is based on.
+     */
+    revision: number;
+    settings: BotSettings;
+};
+
+export type Bot = {
+    id: ResourceId;
+    revision: number;
+    settings: BotSettings;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type BotPage = {
+    items: Array<Bot>;
+    /**
+     * Pass as after to read the next page. Absent on the last page.
+     */
+    next?: ResourceId;
+};
+
 export type Problem = {
     type: string;
     title: string;
@@ -37,6 +148,29 @@ export type LoginCredentialsWritable = {
     username: string;
     password: string;
 };
+
+export type NewAccountWritable = {
+    /**
+     * Case-insensitive local username, stored in lowercase.
+     */
+    username: string;
+    password: string;
+    role: Role;
+};
+
+/**
+ * Maximum number of items to return.
+ */
+export type Limit = number;
+
+/**
+ * The next value of the previous page. An ID that is not in the list returns an empty page.
+ */
+export type After = ResourceId;
+
+export type BotId = ResourceId;
+
+export type AccountId = ResourceId;
 
 export type LoginData = {
     body: LoginCredentialsWritable;
@@ -176,3 +310,386 @@ export type LogoutResponses = {
 };
 
 export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type ListBotsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Maximum number of items to return.
+         */
+        limit?: number;
+        /**
+         * The next value of the previous page. An ID that is not in the list returns an empty page.
+         */
+        after?: ResourceId;
+    };
+    url: '/api/bots';
+};
+
+export type ListBotsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ListBotsError = ListBotsErrors[keyof ListBotsErrors];
+
+export type ListBotsResponses = {
+    /**
+     * One page of bots.
+     */
+    200: BotPage;
+};
+
+export type ListBotsResponse = ListBotsResponses[keyof ListBotsResponses];
+
+export type CreateBotData = {
+    body: BotSettings;
+    path?: never;
+    query?: never;
+    url: '/api/bots';
+};
+
+export type CreateBotErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type CreateBotError = CreateBotErrors[keyof CreateBotErrors];
+
+export type CreateBotResponses = {
+    /**
+     * Bot saved.
+     */
+    201: Bot;
+};
+
+export type CreateBotResponse = CreateBotResponses[keyof CreateBotResponses];
+
+export type GetBotData = {
+    body?: never;
+    path: {
+        botId: ResourceId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}';
+};
+
+export type GetBotErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetBotError = GetBotErrors[keyof GetBotErrors];
+
+export type GetBotResponses = {
+    /**
+     * The bot.
+     */
+    200: Bot;
+};
+
+export type GetBotResponse = GetBotResponses[keyof GetBotResponses];
+
+export type UpdateBotData = {
+    body: BotUpdate;
+    path: {
+        botId: ResourceId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}';
+};
+
+export type UpdateBotErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type UpdateBotError = UpdateBotErrors[keyof UpdateBotErrors];
+
+export type UpdateBotResponses = {
+    /**
+     * Bot updated. The revision has increased by one.
+     */
+    200: Bot;
+};
+
+export type UpdateBotResponse = UpdateBotResponses[keyof UpdateBotResponses];
+
+export type ListAccountsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Maximum number of items to return.
+         */
+        limit?: number;
+        /**
+         * The next value of the previous page. An ID that is not in the list returns an empty page.
+         */
+        after?: ResourceId;
+    };
+    url: '/api/accounts';
+};
+
+export type ListAccountsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ListAccountsError = ListAccountsErrors[keyof ListAccountsErrors];
+
+export type ListAccountsResponses = {
+    /**
+     * One page of accounts.
+     */
+    200: AccountPage;
+};
+
+export type ListAccountsResponse = ListAccountsResponses[keyof ListAccountsResponses];
+
+export type CreateAccountData = {
+    body: NewAccountWritable;
+    path?: never;
+    query?: never;
+    url: '/api/accounts';
+};
+
+export type CreateAccountErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    429: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type CreateAccountError = CreateAccountErrors[keyof CreateAccountErrors];
+
+export type CreateAccountResponses = {
+    /**
+     * Account created.
+     */
+    201: Account;
+};
+
+export type CreateAccountResponse = CreateAccountResponses[keyof CreateAccountResponses];
+
+export type UpdateAccountData = {
+    body: AccountUpdate;
+    path: {
+        accountId: ResourceId;
+    };
+    query?: never;
+    url: '/api/accounts/{accountId}';
+};
+
+export type UpdateAccountErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type UpdateAccountError = UpdateAccountErrors[keyof UpdateAccountErrors];
+
+export type UpdateAccountResponses = {
+    /**
+     * Account updated.
+     */
+    200: Account;
+};
+
+export type UpdateAccountResponse = UpdateAccountResponses[keyof UpdateAccountResponses];

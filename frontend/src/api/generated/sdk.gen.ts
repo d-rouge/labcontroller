@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetSessionData, GetSessionErrors, GetSessionResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses } from './types.gen';
+import type { CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, GetBotData, GetBotErrors, GetBotResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -58,4 +58,135 @@ export const logout = <ThrowOnError extends boolean = false>(options?: Options<L
         }],
     url: '/api/auth/logout',
     ...options
+});
+
+/**
+ * List the bots owned by the signed-in account
+ *
+ * Ordered by creation time, then ID. Returns only bots owned by the caller, whatever their role.
+ */
+export const listBots = <ThrowOnError extends boolean = false>(options?: Options<ListBotsData, ThrowOnError>): RequestResult<ListBotsResponses, ListBotsErrors, ThrowOnError> => (options?.client ?? client).get<ListBotsResponses, ListBotsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots',
+    ...options
+});
+
+/**
+ * Save a bot configuration owned by the signed-in account
+ *
+ * Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+ * The server assigns the ID and the owner. Saving a configuration does not start a bot.
+ * Not idempotent: repeating the request creates another bot, so clients must not retry it automatically.
+ *
+ */
+export const createBot = <ThrowOnError extends boolean = false>(options: Options<CreateBotData, ThrowOnError>): RequestResult<CreateBotResponses, CreateBotErrors, ThrowOnError> => (options.client ?? client).post<CreateBotResponses, CreateBotErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read a bot owned by the signed-in account
+ *
+ * A bot owned by another account returns the same 404 as a bot that does not exist.
+ */
+export const getBot = <ThrowOnError extends boolean = false>(options: Options<GetBotData, ThrowOnError>): RequestResult<GetBotResponses, GetBotErrors, ThrowOnError> => (options.client ?? client).get<GetBotResponses, GetBotErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}',
+    ...options
+});
+
+/**
+ * Replace the configuration of a bot owned by the signed-in account
+ *
+ * Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+ * The revision must match the stored one, otherwise the request fails with 409 and changes nothing.
+ * A bot owned by another account returns the same 404 as a bot that does not exist.
+ *
+ */
+export const updateBot = <ThrowOnError extends boolean = false>(options: Options<UpdateBotData, ThrowOnError>): RequestResult<UpdateBotResponses, UpdateBotErrors, ThrowOnError> => (options.client ?? client).put<UpdateBotResponses, UpdateBotErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List local accounts
+ *
+ * Requires the admin role. Ordered by username. Does not include anything the accounts own.
+ */
+export const listAccounts = <ThrowOnError extends boolean = false>(options?: Options<ListAccountsData, ThrowOnError>): RequestResult<ListAccountsResponses, ListAccountsErrors, ThrowOnError> => (options?.client ?? client).get<ListAccountsResponses, ListAccountsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/accounts',
+    ...options
+});
+
+/**
+ * Create a local account
+ *
+ * Requires the admin role and the configured browser origin. Accepts at most 16 KiB of JSON.
+ * Repeating the request fails with 409 because usernames are unique.
+ *
+ */
+export const createAccount = <ThrowOnError extends boolean = false>(options: Options<CreateAccountData, ThrowOnError>): RequestResult<CreateAccountResponses, CreateAccountErrors, ThrowOnError> => (options.client ?? client).post<CreateAccountResponses, CreateAccountErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/accounts',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Suspend or reactivate a local account
+ *
+ * Requires the admin role and the configured browser origin. Suspending revokes every session of the account
+ * and keeps what it owns. Administrators cannot suspend themselves, which returns 409.
+ *
+ */
+export const updateAccount = <ThrowOnError extends boolean = false>(options: Options<UpdateAccountData, ThrowOnError>): RequestResult<UpdateAccountResponses, UpdateAccountErrors, ThrowOnError> => (options.client ?? client).patch<UpdateAccountResponses, UpdateAccountErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/accounts/{accountId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });

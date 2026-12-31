@@ -1,0 +1,100 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/d-rouge/labcontroller/internal/bots"
+	"github.com/d-rouge/labcontroller/internal/contract"
+)
+
+const botNotFound = "bot_not_found"
+
+func (s *api) ListBots(ctx context.Context, req contract.ListBotsRequestObject) (contract.ListBotsResponseObject, error) {
+	after, fetch := pageRequest(req.Params.After, req.Params.Limit)
+	rows, err := s.store.ListBots(ctx, currentSession(ctx).AccountID, after, fetch)
+	if err != nil {
+		return nil, s.storeError(ctx, err, "ListBots", "", botNotFound)
+	}
+	items, next := page(rows, fetch, botResponse, func(b bots.Bot) string { return b.ID })
+	return contract.ListBots200JSONResponse{Items: items, Next: next}, nil
+}
+
+func (s *api) CreateBot(ctx context.Context, req contract.CreateBotRequestObject) (contract.CreateBotResponseObject, error) {
+	if req.Body == nil {
+		return nil, apiError{http.StatusBadRequest, "invalid_request"}
+	}
+	settings, err := botSettings(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	bot, err := s.store.CreateBot(ctx, currentSession(ctx).AccountID, settings)
+	if err != nil {
+		return nil, s.storeError(ctx, err, "CreateBot", "", botNotFound)
+	}
+	s.record(ctx, "CreateBot", bot.ID, "succeeded")
+	return contract.CreateBot201JSONResponse(botResponse(bot)), nil
+}
+
+func (s *api) GetBot(ctx context.Context, req contract.GetBotRequestObject) (contract.GetBotResponseObject, error) {
+	bot, err := s.store.Bot(ctx, currentSession(ctx).AccountID, req.BotId)
+	if err != nil {
+		return nil, s.storeError(ctx, err, "GetBot", req.BotId, botNotFound)
+	}
+	return contract.GetBot200JSONResponse(botResponse(bot)), nil
+}
+
+func (s *api) UpdateBot(ctx context.Context, req contract.UpdateBotRequestObject) (contract.UpdateBotResponseObject, error) {
+	if req.Body == nil {
+		return nil, apiError{http.StatusBadRequest, "invalid_request"}
+	}
+	settings, err := botSettings(req.Body.Settings)
+	if err != nil {
+		return nil, err
+	}
+	bot, err := s.store.UpdateBot(ctx, currentSession(ctx).AccountID, req.BotId, req.Body.Revision, settings)
+	if err != nil {
+		return nil, s.storeError(ctx, err, "UpdateBot", req.BotId, botNotFound)
+	}
+	s.record(ctx, "UpdateBot", bot.ID, "succeeded")
+	return contract.UpdateBot200JSONResponse(botResponse(bot)), nil
+}
+
+func botSettings(in contract.BotSettings) (bots.Settings, error) {
+	// The contract fixes the decimal format, so an amount without a nonzero digit is zero.
+	if !strings.ContainsAny(in.CapitalUsd, "123456789") {
+		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_capital"}
+	}
+	strategy := bots.Strategy{
+		Kind:           string(in.Strategy.Kind),
+		EntryTimeframe: string(in.Strategy.EntryTimeframe), TrendTimeframe: string(in.Strategy.TrendTimeframe),
+		FastPeriod: in.Strategy.FastPeriod, SlowPeriod: in.Strategy.SlowPeriod,
+		SignalPeriod: in.Strategy.SignalPeriod, ATRPeriod: in.Strategy.AtrPeriod,
+		StopATRMultiple: in.Strategy.StopAtrMultiple, TakeProfitR: in.Strategy.TakeProfitR,
+	}
+	if err := strategy.Validate(); err != nil {
+		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_strategy"}
+	}
+	return bots.Settings{
+		Name: in.Name, Mode: string(in.Mode), Market: in.Market, CapitalUSD: in.CapitalUsd, Strategy: strategy,
+	}, nil
+}
+
+func botResponse(b bots.Bot) contract.Bot {
+	strategy := b.Settings.Strategy
+	return contract.Bot{
+		Id: b.ID, Revision: b.Revision, CreatedAt: b.CreatedAt.UTC(), UpdatedAt: b.UpdatedAt.UTC(),
+		Settings: contract.BotSettings{
+			Name: b.Settings.Name, Mode: contract.BotMode(b.Settings.Mode), Market: b.Settings.Market,
+			CapitalUsd: b.Settings.CapitalUSD,
+			Strategy: contract.EmaAtrStrategy{
+				Kind:           contract.EmaAtrStrategyKind(strategy.Kind),
+				EntryTimeframe: contract.Timeframe(strategy.EntryTimeframe), TrendTimeframe: contract.Timeframe(strategy.TrendTimeframe),
+				FastPeriod: strategy.FastPeriod, SlowPeriod: strategy.SlowPeriod,
+				SignalPeriod: strategy.SignalPeriod, AtrPeriod: strategy.ATRPeriod,
+				StopAtrMultiple: strategy.StopATRMultiple, TakeProfitR: strategy.TakeProfitR,
+			},
+		},
+	}
+}

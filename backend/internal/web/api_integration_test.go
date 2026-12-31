@@ -92,11 +92,11 @@ func setup(t *testing.T) harness {
 	}
 
 	for _, username := range []string{"operator", "analyst"} {
-		if err := auth.CreateAccount(ctx, repository, username, []byte(fixturePassword)); err != nil {
+		if _, err := auth.CreateAccount(ctx, repository, username, store.RoleUser, []byte(fixturePassword)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := auth.CreateAccount(ctx, repository, "OPERATOR", []byte(fixturePassword)); !errors.Is(err, store.ErrAccountExists) {
+	if _, err := auth.CreateAccount(ctx, repository, "OPERATOR", store.RoleUser, []byte(fixturePassword)); !errors.Is(err, store.ErrAccountExists) {
 		t.Fatalf("duplicate username: %v", err)
 	}
 	return harness{handler: newAuthHandler(t, repository, nil), db: db, repo: repository}
@@ -109,7 +109,7 @@ func newAuthHandler(t *testing.T, repository *store.Store, environment *auth.Env
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := NewAPI(ctx, service, slog.New(slog.NewTextHandler(io.Discard, nil)), testOrigin)
+	api, err := NewAPI(ctx, service, repository, slog.New(slog.NewTextHandler(io.Discard, nil)), testOrigin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestSessionRotationRevocationAndExpiry(t *testing.T) {
 	if _, err := h.db.Exec(t.Context(), `DELETE FROM lab_accounts WHERE username=$1`, "analyst"); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.CreateAccount(t.Context(), h.repo, "analyst", []byte(fixturePassword)); err != nil {
+	if _, err := auth.CreateAccount(t.Context(), h.repo, "analyst", store.RoleUser, []byte(fixturePassword)); err != nil {
 		t.Fatal(err)
 	}
 	// Re-enrollment before the next request must not revive the old session.

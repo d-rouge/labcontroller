@@ -22,12 +22,15 @@ const (
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$`)
 
-func CreateAccount(ctx context.Context, repository *store.Store, username string, password []byte) error {
+func CreateAccount(ctx context.Context, repository *store.Store, username string, role store.Role, password []byte) (store.Account, error) {
+	if role != store.RoleAdmin && role != store.RoleUser {
+		return store.Account{}, errors.New("role must be admin or user")
+	}
 	account, err := prepareAccount(username, password)
 	if err != nil {
-		return err
+		return store.Account{}, err
 	}
-	return repository.CreateAccount(ctx, account.Username, account.Password)
+	return repository.CreateAccount(ctx, account.Username, role, account.Password)
 }
 
 func prepareAccount(username string, password []byte) (store.Account, error) {

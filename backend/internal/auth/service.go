@@ -16,7 +16,7 @@ import (
 var (
 	ErrInvalidLogin = errors.New("invalid login")
 	ErrNoSession    = errors.New("invalid session")
-	ErrLoginBusy    = errors.New("login capacity exceeded")
+	ErrBusy         = errors.New("password hashing capacity exceeded")
 )
 
 type Service struct {
@@ -40,8 +40,30 @@ func NewService(repository *store.Store, idle, absolute time.Duration, environme
 
 type Session struct {
 	Scope     string
+	AccountID string
 	Subject   string
+	Role      store.Role
 	ExpiresAt time.Time
+}
+
+// Permission is an action on a kind of resource. Access to a specific bot also requires owning it.
+type Permission int
+
+const (
+	ManageBots Permission = iota + 1
+	ManageAccounts
+)
+
+// Can denies unknown roles and permissions.
+func (s Session) Can(permission Permission) bool {
+	switch permission {
+	case ManageBots:
+		return s.Role == store.RoleUser || s.Role == store.RoleAdmin
+	case ManageAccounts:
+		return s.Role == store.RoleAdmin
+	default:
+		return false
+	}
 }
 
 func (s *Service) Login(ctx context.Context, username, password, previousSession string) (string, string, error) {
@@ -50,19 +72,17 @@ func (s *Service) Login(ctx context.Context, username, password, previousSession
 	if !usernamePattern.MatchString(username) || !validPasswordInput(secret) {
 		return "", "", ErrInvalidLogin
 	}
-	select {
-	case s.hashSlots <- struct{}{}:
-		defer func() { <-s.hashSlots }()
-	default:
-		return "", "", ErrLoginBusy
+	if !s.acquireHash() {
+		return "", "", ErrBusy
 	}
+	defer s.releaseHash()
 
 	account, err := s.accountByUsername(ctx, strings.ToLower(username))
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return "", "", fmt.Errorf("find local account: %w", err)
 	}
 	hash := s.dummy
-	known := err == nil && account.ID != "" && validHash(account.Password)
+	known := err == nil && account.Active && account.ID != "" && validHash(account.Password)
 	if known {
 		hash = account.Password
 	}
@@ -77,10 +97,17 @@ func (s *Service) Login(ctx context.Context, username, password, previousSession
 	id, idDigest := randomID()
 	scope, _ := randomID()
 	now := time.Now().UTC()
-	err = s.store.RotateSession(ctx, digest(previousSession), store.Session{
+	rotate := s.store.RotateActiveSession
+	if s.environment != nil {
+		rotate = s.store.RotateSession
+	}
+	err = rotate(ctx, digest(previousSession), store.Session{
 		Digest: idDigest, AccountID: account.ID, Scope: scope,
 		IdleExpiresAt: now.Add(s.idle), AbsoluteExpiresAt: now.Add(s.absolute),
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		return "", "", ErrInvalidLogin
+	}
 	if err != nil {
 		return "", account.Username, fmt.Errorf("establish session: %w", err)
 	}
@@ -99,8 +126,8 @@ func (s *Service) Session(ctx context.Context, id string) (Session, error) {
 	if err != nil {
 		return Session{}, fmt.Errorf("check session: %w", err)
 	}
-	username, err := s.accountUsername(ctx, row.AccountID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && username == "") {
+	account, err := s.accountByID(ctx, row.AccountID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && !account.Active) {
 		if err := s.store.DeleteSession(ctx, idDigest); err != nil {
 			return Session{}, fmt.Errorf("remove revoked session: %w", err)
 		}
@@ -109,7 +136,10 @@ func (s *Service) Session(ctx context.Context, id string) (Session, error) {
 	if err != nil {
 		return Session{}, fmt.Errorf("verify session account: %w", err)
 	}
-	return Session{Scope: row.Scope, Subject: username, ExpiresAt: row.IdleExpiresAt.UTC()}, nil
+	return Session{
+		Scope: row.Scope, AccountID: account.ID, Subject: account.Username, Role: account.Role,
+		ExpiresAt: row.IdleExpiresAt.UTC(),
+	}, nil
 }
 
 func (s *Service) accountByUsername(ctx context.Context, username string) (store.Account, error) {
@@ -122,15 +152,37 @@ func (s *Service) accountByUsername(ctx context.Context, username string) (store
 	return s.environment.account, nil
 }
 
-func (s *Service) accountUsername(ctx context.Context, id string) (string, error) {
+func (s *Service) accountByID(ctx context.Context, id string) (store.Account, error) {
 	if s.environment == nil {
-		return s.store.AccountUsername(ctx, id)
+		return s.store.AccountByID(ctx, id)
 	}
 	if s.environment.account.ID != id {
-		return "", store.ErrNotFound
+		return store.Account{}, store.ErrNotFound
 	}
-	return s.environment.account.Username, nil
+	return s.environment.account, nil
 }
+
+// CreateAccount shares the hashing limit with Login.
+func (s *Service) CreateAccount(ctx context.Context, username string, role store.Role, password string) (store.Account, error) {
+	secret := []byte(password)
+	defer clear(secret)
+	if !s.acquireHash() {
+		return store.Account{}, ErrBusy
+	}
+	defer s.releaseHash()
+	return CreateAccount(ctx, s.store, username, role, secret)
+}
+
+func (s *Service) acquireHash() bool {
+	select {
+	case s.hashSlots <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Service) releaseHash() { <-s.hashSlots }
 
 func (s *Service) Revoke(ctx context.Context, id string) error {
 	idDigest := digest(id)

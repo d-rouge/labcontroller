@@ -69,7 +69,7 @@ func run(args []string) error {
 		password := []byte(os.Getenv("BROWSER_TEST_PASSWORD"))
 		defer clear(password)
 		for _, username := range []string{"operator", "analyst"} {
-			if err = auth.CreateAccount(ctx, repo, username, password); err != nil {
+			if _, err = auth.CreateAccount(ctx, repo, username, store.RoleUser, password); err != nil {
 				return err
 			}
 		}
