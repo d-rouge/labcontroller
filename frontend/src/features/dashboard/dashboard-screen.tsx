@@ -1,19 +1,35 @@
-import { LayoutDashboard } from "lucide-react"
+import { Link, linkOptions } from "@tanstack/react-router"
+import { Bot, NotebookPen } from "lucide-react"
 import { Card, CardDescription, CardHeader } from "@/components/ui/card"
+
+const modules = linkOptions([
+  { to: "/bots", title: "Bot", description: "Crea i tuoi bot e scegline mercato, strategia e limiti di rischio.", icon: Bot },
+  { to: "/journal", title: "Journal", description: "Annota idee, errori e decisioni, e ritrovali per giorno, etichetta o bot.", icon: NotebookPen },
+])
 
 export function DashboardScreen() {
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-12 md:px-10 md:py-18">
       <h1 className="text-4xl font-semibold tracking-[-0.06em] md:text-5xl">Dashboard</h1>
-      <Card className="mt-8 max-w-lg [--card-spacing:--spacing(6)]">
-        <CardHeader className="gap-3">
-          <span className="grid size-10 place-items-center rounded-lg bg-secondary text-primary">
-            <LayoutDashboard aria-hidden="true" className="size-5" />
-          </span>
-          <h2 className="text-base font-semibold">Nessun modulo disponibile</h2>
-          <CardDescription>Qui compariranno i moduli del pannello quando saranno disponibili.</CardDescription>
-        </CardHeader>
-      </Card>
+      <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:max-w-4xl">
+        {modules.map(({ title, description, icon: Icon, ...link }) => (
+          <li key={link.to}>
+            <Card className="relative h-full [--card-spacing:--spacing(6)] hover:bg-muted/50">
+              <CardHeader className="gap-3">
+                <span className="grid size-10 place-items-center rounded-lg bg-secondary text-primary">
+                  <Icon aria-hidden="true" className="size-5" />
+                </span>
+                <h2 className="text-base font-semibold">
+                  <Link {...link} className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">
+                    {title}
+                  </Link>
+                </h2>
+                <CardDescription>{description}</CardDescription>
+              </CardHeader>
+            </Card>
+          </li>
+        ))}
+      </ul>
     </main>
   )
 }

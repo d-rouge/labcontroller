@@ -19,7 +19,7 @@ An account has one of two roles. A `user` manages only their own bots and journa
 
 Bots are saved configurations for paper trading with the EMA/ATR strategy. Each one carries the limits its owner chose: risk per trade, maximum daily loss, maximum drawdown, trades per day and leverage. Users list, create and edit their bots from the Bot page. Nothing starts bots yet. Each update must carry the revision it is based on, and an outdated one returns `409`. There are no screens for accounts yet.
 
-A journal note has a day, a title, plain text and up to 10 tags, and can refer to one of its owner's bots. Notes cannot refer to a single trade yet, because bots do not publish their trades. The reference will build on the bot that a note already names.
+A journal note has a day, a title, plain text and up to 10 tags, and can refer to one of its owner's bots. Notes cannot refer to a single trade yet, because bots do not publish their trades. The reference will build on the bot that a note already names. The Journal pages list and filter the notes, and create, show, change and delete them. Unsaved text survives a session check, and typing extends the session until its absolute limit.
 
 The server checks access before invoking the route handler. The [OpenAPI contract](api/openapi.yaml) applies session-cookie security by default and sets `security: []` on login. New API operations inherit that protection and must also check permissions for their action and resource. API errors use `application/problem+json`. SPA routes such as `/login`, `/dashboard` and `/journal` serve a generic HTML shell. Protected screens render after the server verifies the session.
 

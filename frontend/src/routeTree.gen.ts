@@ -15,8 +15,12 @@ import { Route as LoginRouteImport } from "./routes/login"
 import { Route as ProtectedDashboardRouteImport } from "./routes/_protected.dashboard"
 import { Route as ProtectedBotsIndexRouteImport } from "./routes/_protected.bots.index"
 import { Route as ProtectedBotsNewRouteImport } from "./routes/_protected.bots.new"
+import { Route as ProtectedJournalIndexRouteImport } from "./routes/_protected.journal.index"
+import { Route as ProtectedJournalNewRouteImport } from "./routes/_protected.journal.new"
 import { Route as ProtectedBotsBotIdIndexRouteImport } from "./routes/_protected.bots.$botId.index"
 import { Route as ProtectedBotsBotIdEditRouteImport } from "./routes/_protected.bots.$botId.edit"
+import { Route as ProtectedJournalEntryIdIndexRouteImport } from "./routes/_protected.journal.$entryId.index"
+import { Route as ProtectedJournalEntryIdEditRouteImport } from "./routes/_protected.journal.$entryId.edit"
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -47,6 +51,16 @@ const ProtectedBotsNewRoute = ProtectedBotsNewRouteImport.update({
   path: "/bots/new",
   getParentRoute: () => ProtectedRoute,
 } as any)
+const ProtectedJournalIndexRoute = ProtectedJournalIndexRouteImport.update({
+  id: "/journal/",
+  path: "/journal/",
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedJournalNewRoute = ProtectedJournalNewRouteImport.update({
+  id: "/journal/new",
+  path: "/journal/new",
+  getParentRoute: () => ProtectedRoute,
+} as any)
 const ProtectedBotsBotIdIndexRoute = ProtectedBotsBotIdIndexRouteImport.update({
   id: "/bots/$botId/",
   path: "/bots/$botId/",
@@ -57,24 +71,44 @@ const ProtectedBotsBotIdEditRoute = ProtectedBotsBotIdEditRouteImport.update({
   path: "/bots/$botId/edit",
   getParentRoute: () => ProtectedRoute,
 } as any)
+const ProtectedJournalEntryIdIndexRoute =
+  ProtectedJournalEntryIdIndexRouteImport.update({
+    id: "/journal/$entryId/",
+    path: "/journal/$entryId/",
+    getParentRoute: () => ProtectedRoute,
+  } as any)
+const ProtectedJournalEntryIdEditRoute =
+  ProtectedJournalEntryIdEditRouteImport.update({
+    id: "/journal/$entryId/edit",
+    path: "/journal/$entryId/edit",
+    getParentRoute: () => ProtectedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
   "/login": typeof LoginRoute
   "/dashboard": typeof ProtectedDashboardRoute
   "/bots/new": typeof ProtectedBotsNewRoute
+  "/journal/new": typeof ProtectedJournalNewRoute
   "/bots/": typeof ProtectedBotsIndexRoute
+  "/journal/": typeof ProtectedJournalIndexRoute
   "/bots/$botId/edit": typeof ProtectedBotsBotIdEditRoute
+  "/journal/$entryId/edit": typeof ProtectedJournalEntryIdEditRoute
   "/bots/$botId/": typeof ProtectedBotsBotIdIndexRoute
+  "/journal/$entryId/": typeof ProtectedJournalEntryIdIndexRoute
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/login": typeof LoginRoute
   "/dashboard": typeof ProtectedDashboardRoute
   "/bots/new": typeof ProtectedBotsNewRoute
+  "/journal/new": typeof ProtectedJournalNewRoute
   "/bots": typeof ProtectedBotsIndexRoute
+  "/journal": typeof ProtectedJournalIndexRoute
   "/bots/$botId/edit": typeof ProtectedBotsBotIdEditRoute
+  "/journal/$entryId/edit": typeof ProtectedJournalEntryIdEditRoute
   "/bots/$botId": typeof ProtectedBotsBotIdIndexRoute
+  "/journal/$entryId": typeof ProtectedJournalEntryIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -83,9 +117,13 @@ export interface FileRoutesById {
   "/login": typeof LoginRoute
   "/_protected/dashboard": typeof ProtectedDashboardRoute
   "/_protected/bots/new": typeof ProtectedBotsNewRoute
+  "/_protected/journal/new": typeof ProtectedJournalNewRoute
   "/_protected/bots/": typeof ProtectedBotsIndexRoute
+  "/_protected/journal/": typeof ProtectedJournalIndexRoute
   "/_protected/bots/$botId/edit": typeof ProtectedBotsBotIdEditRoute
+  "/_protected/journal/$entryId/edit": typeof ProtectedJournalEntryIdEditRoute
   "/_protected/bots/$botId/": typeof ProtectedBotsBotIdIndexRoute
+  "/_protected/journal/$entryId/": typeof ProtectedJournalEntryIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -94,18 +132,26 @@ export interface FileRouteTypes {
     | "/login"
     | "/dashboard"
     | "/bots/new"
+    | "/journal/new"
     | "/bots/"
+    | "/journal/"
     | "/bots/$botId/edit"
+    | "/journal/$entryId/edit"
     | "/bots/$botId/"
+    | "/journal/$entryId/"
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/"
     | "/login"
     | "/dashboard"
     | "/bots/new"
+    | "/journal/new"
     | "/bots"
+    | "/journal"
     | "/bots/$botId/edit"
+    | "/journal/$entryId/edit"
     | "/bots/$botId"
+    | "/journal/$entryId"
   id:
     | "__root__"
     | "/"
@@ -113,9 +159,13 @@ export interface FileRouteTypes {
     | "/login"
     | "/_protected/dashboard"
     | "/_protected/bots/new"
+    | "/_protected/journal/new"
     | "/_protected/bots/"
+    | "/_protected/journal/"
     | "/_protected/bots/$botId/edit"
+    | "/_protected/journal/$entryId/edit"
     | "/_protected/bots/$botId/"
+    | "/_protected/journal/$entryId/"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -168,6 +218,20 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProtectedBotsNewRouteImport
       parentRoute: typeof ProtectedRoute
     }
+    "/_protected/journal/": {
+      id: "/_protected/journal/"
+      path: "/journal"
+      fullPath: "/journal/"
+      preLoaderRoute: typeof ProtectedJournalIndexRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/journal/new": {
+      id: "/_protected/journal/new"
+      path: "/journal/new"
+      fullPath: "/journal/new"
+      preLoaderRoute: typeof ProtectedJournalNewRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
     "/_protected/bots/$botId/": {
       id: "/_protected/bots/$botId/"
       path: "/bots/$botId"
@@ -182,23 +246,45 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProtectedBotsBotIdEditRouteImport
       parentRoute: typeof ProtectedRoute
     }
+    "/_protected/journal/$entryId/": {
+      id: "/_protected/journal/$entryId/"
+      path: "/journal/$entryId"
+      fullPath: "/journal/$entryId/"
+      preLoaderRoute: typeof ProtectedJournalEntryIdIndexRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/journal/$entryId/edit": {
+      id: "/_protected/journal/$entryId/edit"
+      path: "/journal/$entryId/edit"
+      fullPath: "/journal/$entryId/edit"
+      preLoaderRoute: typeof ProtectedJournalEntryIdEditRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
   }
 }
 
 interface ProtectedRouteChildren {
   ProtectedDashboardRoute: typeof ProtectedDashboardRoute
   ProtectedBotsNewRoute: typeof ProtectedBotsNewRoute
+  ProtectedJournalNewRoute: typeof ProtectedJournalNewRoute
   ProtectedBotsIndexRoute: typeof ProtectedBotsIndexRoute
+  ProtectedJournalIndexRoute: typeof ProtectedJournalIndexRoute
   ProtectedBotsBotIdEditRoute: typeof ProtectedBotsBotIdEditRoute
+  ProtectedJournalEntryIdEditRoute: typeof ProtectedJournalEntryIdEditRoute
   ProtectedBotsBotIdIndexRoute: typeof ProtectedBotsBotIdIndexRoute
+  ProtectedJournalEntryIdIndexRoute: typeof ProtectedJournalEntryIdIndexRoute
 }
 
 const ProtectedRouteChildren: ProtectedRouteChildren = {
   ProtectedDashboardRoute: ProtectedDashboardRoute,
   ProtectedBotsNewRoute: ProtectedBotsNewRoute,
+  ProtectedJournalNewRoute: ProtectedJournalNewRoute,
   ProtectedBotsIndexRoute: ProtectedBotsIndexRoute,
+  ProtectedJournalIndexRoute: ProtectedJournalIndexRoute,
   ProtectedBotsBotIdEditRoute: ProtectedBotsBotIdEditRoute,
+  ProtectedJournalEntryIdEditRoute: ProtectedJournalEntryIdEditRoute,
   ProtectedBotsBotIdIndexRoute: ProtectedBotsBotIdIndexRoute,
+  ProtectedJournalEntryIdIndexRoute: ProtectedJournalEntryIdIndexRoute,
 }
 
 const ProtectedRouteWithChildren = ProtectedRoute._addFileChildren(
