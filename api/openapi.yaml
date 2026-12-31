@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: LabController API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     All operations require a valid session and an active local account by default.
     The public operation is password sign-in.
@@ -156,6 +156,242 @@ paths:
         '409': {$ref: '#/components/responses/Problem'}
         '413': {$ref: '#/components/responses/Problem'}
         '415': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bot-runs:
+    get:
+      operationId: listBotRuns
+      summary: Read the state of the bots that the signed-in account has started
+      description: |
+        One item for each owned bot that was started at least once, without pagination. A bot that is missing here was
+        never started. When the controller does not answer, the request fails with 503 and the code controller_unavailable,
+        and the state of the bots is unknown.
+      responses:
+        '200':
+          description: State of the started bots.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotRunList'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}/run:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+    get:
+      operationId: getBotRun
+      summary: Read the state of a bot owned by the signed-in account
+      responses:
+        '200':
+          description: State of the bot.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotRun'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}/start:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+    post:
+      operationId: startBot
+      summary: Start a bot owned by the signed-in account with its saved configuration
+      description: |
+        Requires the configured browser origin. The revision must match the stored one, otherwise the request fails with
+        409 and the code revision_conflict. Returns before the bot is running: read the state to follow it. Repeating the
+        request is harmless. Other codes are bot_settings_refused, leverage_above_venue_max, ledger_conflict (market or
+        capital changed after the first start), connection_limit, bot_active, bot_stopping, stale_revision and
+        venue_unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BotStart'}
+      responses:
+        '200':
+          description: Start accepted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotRun'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}/pause:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+    post:
+      operationId: pauseBot
+      summary: Block new entries of a running bot
+      description: |
+        Requires the configured browser origin and has no body. The bot keeps managing an open position. The choice holds after a restart.
+        Repeating the request is harmless. A bot that is not active returns 409 with the code bot_stopped.
+      responses:
+        '200':
+          description: Command accepted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotRun'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}/resume:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+    post:
+      operationId: resumeBot
+      summary: Allow new entries of a paused bot again
+      description: |
+        Requires the configured browser origin and has no body. Only an active bot can be resumed.
+        Repeating the request is harmless. A bot that is not active returns 409 with the code bot_stopped.
+      responses:
+        '200':
+          description: Command accepted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotRun'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}/stop:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+    post:
+      operationId: stopBot
+      summary: End the process of a bot
+      description: |
+        Requires the configured browser origin and has no body. An open simulated position stays saved, and nothing manages it until the next start.
+        Repeating the request is harmless. A bot that is not active returns 409 with the code bot_stopped.
+      responses:
+        '200':
+          description: Command accepted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotRun'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}/results:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+    get:
+      operationId: getBotResults
+      summary: Read the results of a bot owned by the signed-in account
+      description: Returns 404 with the code bot_never_started before the first start.
+      responses:
+        '200':
+          description: Results as last saved by the bot.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotResults'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}/trades:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+    get:
+      operationId: listBotTrades
+      summary: List the trades of a bot owned by the signed-in account
+      description: Newest first. Returns 404 with the code bot_never_started before the first start.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - name: before
+          in: query
+          description: The next value of the previous page.
+          schema: {type: integer, minimum: 1, maximum: 2147483647}
+      responses:
+        '200':
+          description: One page of trades.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotTradePage'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}/trades/{tradeId}:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+      - {$ref: '#/components/parameters/TradeId'}
+    get:
+      operationId: getBotTrade
+      summary: Read one trade of a bot owned by the signed-in account
+      description: Returns 404 with the code trade_not_found when the bot has no trade with this ID.
+      responses:
+        '200':
+          description: The trade.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotTrade'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/markets:
+    get:
+      operationId: listMarkets
+      summary: List the markets a bot can trade, with the highest leverage the venue allows
+      description: |
+        Read from the venue at most a minute earlier. When the venue does not answer, the request fails with 502 and the
+        code venue_unavailable. It never returns an assumed value.
+      responses:
+        '200':
+          description: Markets of the venue.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MarketList'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
   /api/accounts:
@@ -381,6 +617,11 @@ components:
       in: path
       required: true
       schema: {$ref: '#/components/schemas/ResourceId'}
+    TradeId:
+      name: tradeId
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/TradeId'}
     AccountId:
       name: accountId
       in: path
@@ -556,7 +797,7 @@ components:
           type: integer
           minimum: 1
           maximum: 2147483647
-          description: The venue sets the highest leverage for each market. The server does not check it yet. The maximum here is only the range of the number.
+          description: The venue sets the highest leverage for each market. It is checked when the bot starts, and listMarkets returns it. The maximum here is only the range of the number.
     BotSettings:
       type: object
       additionalProperties: false
@@ -713,6 +954,156 @@ components:
         next:
           allOf: [{$ref: '#/components/schemas/ResourceId'}]
           description: Pass as after to read the next page. Absent on the last page.
+    Amount:
+      type: string
+      pattern: '^-?[0-9]+(\.[0-9]+)?$'
+      description: Exact decimal number. Amounts of money are in US dollars.
+    BotStart:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision: {type: integer, minimum: 1, description: The revision that the user saw.}
+    BotRunState:
+      type: string
+      enum: [neverStarted, starting, running, paused, restarting, stopping, stopped, failed]
+      description: failed means that the controller gave up after repeated failures and waits for a new start.
+    BotRun:
+      type: object
+      additionalProperties: false
+      required: [botId, state, desired, responding, restarts]
+      properties:
+        botId: {$ref: '#/components/schemas/ResourceId'}
+        state: {$ref: '#/components/schemas/BotRunState'}
+        desired:
+          type: string
+          enum: [running, paused, stopped]
+          description: What the user asked for. The controller applies it again after a restart.
+        responding:
+          type: boolean
+          description: False when a running or paused bot has shown no activity for 20 seconds.
+        revision: {type: integer, minimum: 1, description: Revision last started.}
+        entriesAllowed: {type: boolean, description: Whether the bot could open a position now. Absent when it is not running.}
+        entriesBlockedBy: {type: string, description: Reason code when entries are blocked.}
+        startedAt: {type: string, format: date-time}
+        lastSeenAt: {type: string, format: date-time}
+        restarts: {type: integer, minimum: 0, description: Automatic restarts since the last start.}
+        lastError: {type: string, description: 'Why the last process ended badly, in English.'}
+    BotRunList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/BotRun'}
+    TradeDirection:
+      type: string
+      enum: [long, short]
+    BotPosition:
+      type: object
+      additionalProperties: false
+      required: [tradeId, direction, quantity, entryPrice, stopPrice, openedAt, markPrice, markedAt, unrealizedPnlUsd]
+      properties:
+        tradeId: {$ref: '#/components/schemas/TradeId'}
+        direction: {$ref: '#/components/schemas/TradeDirection'}
+        quantity: {$ref: '#/components/schemas/Amount'}
+        entryPrice: {$ref: '#/components/schemas/Amount'}
+        stopPrice: {$ref: '#/components/schemas/Amount'}
+        targetPrice: {$ref: '#/components/schemas/Amount'}
+        openedAt: {type: string, format: date-time}
+        markPrice: {$ref: '#/components/schemas/Amount'}
+        markedAt: {type: string, format: date-time}
+        unrealizedPnlUsd: {$ref: '#/components/schemas/Amount'}
+    BotResults:
+      type: object
+      additionalProperties: false
+      required:
+        - capitalUsd
+        - balanceUsd
+        - equityUsd
+        - realizedPnlUsd
+        - unrealizedPnlUsd
+        - feesUsd
+        - fundingUsd
+        - closedTrades
+        - winningTrades
+        - fundingPending
+      description: The balance is the capital plus the realized result. The equity adds the result of the open position.
+      properties:
+        asOf: {type: string, format: date-time, description: When the bot saved these values. Absent if it never did.}
+        capitalUsd: {$ref: '#/components/schemas/Amount'}
+        balanceUsd: {$ref: '#/components/schemas/Amount'}
+        equityUsd: {$ref: '#/components/schemas/Amount'}
+        realizedPnlUsd: {$ref: '#/components/schemas/Amount'}
+        unrealizedPnlUsd: {$ref: '#/components/schemas/Amount'}
+        feesUsd: {$ref: '#/components/schemas/Amount'}
+        fundingUsd: {$ref: '#/components/schemas/Amount'}
+        closedTrades: {type: integer, minimum: 0}
+        winningTrades: {type: integer, minimum: 0}
+        fundingPending: {type: boolean, description: A funding payment may still be missing from the totals.}
+        position: {$ref: '#/components/schemas/BotPosition'}
+    TradeExecution:
+      type: object
+      additionalProperties: false
+      required: [id, kind, reason, at, price, quantity, feeUsd]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [open, reduce, close]}
+        reason: {type: string}
+        at: {type: string, format: date-time}
+        price: {$ref: '#/components/schemas/Amount'}
+        quantity: {$ref: '#/components/schemas/Amount'}
+        feeUsd: {$ref: '#/components/schemas/Amount'}
+    BotTrade:
+      type: object
+      additionalProperties: false
+      required: [tradeId, number, direction, quantity, entryPrice, stopPrice, openedAt, feesUsd, fundingUsd, pnlUsd, executions]
+      properties:
+        tradeId: {$ref: '#/components/schemas/TradeId'}
+        number: {type: integer, minimum: 1, description: Position in the history of the bot. It never changes.}
+        direction: {$ref: '#/components/schemas/TradeDirection'}
+        quantity: {$ref: '#/components/schemas/Amount'}
+        entryPrice: {$ref: '#/components/schemas/Amount'}
+        stopPrice: {$ref: '#/components/schemas/Amount'}
+        targetPrice: {$ref: '#/components/schemas/Amount'}
+        openedAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time, description: Absent while the trade is open.}
+        exitPrice: {$ref: '#/components/schemas/Amount'}
+        exitReason: {type: string, description: 'STOP, TARGET, STRATEGY, RISK, EMERGENCY, EXTERNAL or LIQUIDATION.'}
+        feesUsd: {$ref: '#/components/schemas/Amount'}
+        fundingUsd: {$ref: '#/components/schemas/Amount'}
+        pnlUsd: {$ref: '#/components/schemas/Amount'}
+        executions:
+          type: array
+          description: Oldest first.
+          items: {$ref: '#/components/schemas/TradeExecution'}
+    BotTradePage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/BotTrade'}
+        next: {type: integer, minimum: 1, description: Pass as before to read older trades. Absent on the last page.}
+    Market:
+      type: object
+      additionalProperties: false
+      required: [market, maxLeverage]
+      properties:
+        market: {type: string}
+        maxLeverage: {type: integer, minimum: 1}
+    MarketList:
+      type: object
+      additionalProperties: false
+      required: [readAt, items]
+      properties:
+        readAt: {type: string, format: date-time}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Market'}
     Problem:
       type: object
       additionalProperties: false

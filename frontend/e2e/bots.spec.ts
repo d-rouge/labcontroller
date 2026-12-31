@@ -7,7 +7,7 @@ const field = (page: Page, name: string) => page.getByRole("textbox", { name })
 async function createBot(page: Page, name: string) {
   await page.goto("/bots/new")
   await field(page, "Nome").fill(name)
-  await field(page, "Mercato").fill("btc")
+  await page.getByRole("combobox", { name: "Mercato" }).fill("btc")
   await field(page, "Capitale simulato").fill("1500,50")
   await page.getByRole("button", { name: "Crea bot" }).click()
   await expect(title(page, name)).toBeVisible()
@@ -45,6 +45,11 @@ test("creates a bot by keyboard and changes its risk limits", async ({ page }) =
   await page.getByRole("button", { name: "Salva modifiche" }).click()
   await expect(page.locator("[aria-invalid=true]")).toBeFocused()
   await field(page, "Rischio per operazione").fill("0,75")
+  await field(page, "Leva").fill("51")
+  await page.getByRole("button", { name: "Salva modifiche" }).click()
+  await expect(field(page, "Leva")).toHaveAccessibleDescription(/al massimo 50/)
+  await expect(field(page, "Leva")).toBeFocused()
+  await field(page, "Leva").fill("50")
   await page.getByRole("button", { name: "Salva modifiche" }).click()
   await expect(page.getByText("0,75%")).toBeVisible()
   const botId = new URL(page.url()).pathname.split("/").pop()
@@ -101,10 +106,76 @@ test("warns that a bot may exist when creation is not confirmed", async ({ page 
   await page.route("**/api/bots", (route) => route.request().method() === "POST" ? route.abort() : route.continue())
   await page.goto("/bots/new")
   await field(page, "Nome").fill("Incerto")
-  await field(page, "Mercato").fill("ETH")
+  await page.getByRole("combobox", { name: "Mercato" }).fill("ETH")
   await page.getByRole("button", { name: "Crea bot" }).click()
   await expect(page.getByRole("alert")).toContainText("potrebbe essere già stato creato")
   await expect(field(page, "Nome")).toHaveValue("Incerto")
+})
+
+test("starts, pauses and stops a bot by keyboard, then opens a trade", async ({ page }) => {
+  await page.goto("/login")
+  await signIn(page)
+  await createBot(page, "Ciclo completo")
+  const state = page.getByRole("region", { name: "Stato" })
+  const press = async (name: string) => {
+    await state.getByRole("button", { name }).focus()
+    await page.keyboard.press("Enter")
+  }
+  await expect(state.getByRole("status")).toHaveText("Mai avviato")
+  await expect(page.getByRole("heading", { name: "Risultati" })).toHaveCount(0)
+  await press("Avvia")
+  await expect(state.getByRole("status")).toHaveText("In funzione")
+  await expect(state.getByRole("status")).toBeFocused()
+  await expect(page.getByText("1.014,30")).toBeVisible()
+  await checkAccessibility(page)
+
+  await press("Pausa")
+  await expect(state.getByRole("status")).toContainText("In pausa")
+  await press("Riprendi")
+  await expect(state.getByRole("status")).toHaveText("In funzione")
+
+  // An open position needs a confirmation.
+  await press("Spegni")
+  await expect(state.getByRole("group")).toContainText("posizione simulata aperta")
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Enter")
+  await expect(state.getByRole("status")).toHaveText("Fermo")
+  await expect(state.getByRole("button", { name: "Avvia" })).toBeVisible()
+
+  await page.getByRole("row", { name: /Obiettivo/ }).getByRole("link").click()
+  await expect(page).toHaveURL(/\/trades\/BTC:1000:long$/)
+  await expect(title(page, "Operazione 1")).toBeFocused()
+  await checkAccessibility(page)
+  await page.reload()
+  await expect(title(page, "Operazione 1")).toBeVisible()
+  await page.getByRole("link", { name: "Note del journal su questa operazione" }).click()
+  await expect(page).toHaveURL(/tradeId=/)
+
+  await page.goto("/bots")
+  await expect(page.getByRole("listitem").filter({ hasText: "Ciclo completo" })).toContainText("Fermo")
+})
+
+test("shows a bot as unreachable while the controller does not answer", async ({ page }) => {
+  await page.goto("/login")
+  await signIn(page)
+  await createBot(page, "Senza controller")
+  const state = page.getByRole("region", { name: "Stato" })
+  await state.getByRole("button", { name: "Avvia" }).click()
+  await expect(state.getByRole("status")).toHaveText("In funzione")
+  const down = { status: 503, contentType: "application/problem+json", body: JSON.stringify({
+    type: "about:blank", title: "Service Unavailable", status: 503, code: "controller_unavailable", requestId: "test",
+  }) }
+  await page.route(/\/api\/(bot-runs|bots\/\w+\/(run|pause))$/, (route) => route.fulfill(down))
+  await state.getByRole("button", { name: "Pausa" }).click()
+  await expect(state.getByRole("alert")).toContainText("non è stato confermato")
+  await expect(state.getByRole("status")).toContainText("Irraggiungibile")
+  await expect(state.getByRole("button")).toHaveCount(0)
+  await checkAccessibility(page)
+  await page.goto("/bots")
+  await expect(page.getByRole("listitem").filter({ hasText: "Senza controller" })).toContainText("Irraggiungibile")
+  await page.unroute(/\/api\/(bot-runs|bots\/\w+\/(run|pause))$/)
+  await page.getByRole("link", { name: "Senza controller" }).click()
+  await expect(state.getByRole("status")).toHaveText("In funzione")
 })
 
 test("fits the bot pages on a narrow screen", async ({ page }) => {
@@ -112,8 +183,10 @@ test("fits the bot pages on a narrow screen", async ({ page }) => {
   await page.goto("/login")
   await signIn(page)
   await createBot(page, "NomeMoltoLungoSenzaSpaziPerControllareLaLarghezzaDellaPagina")
+  await page.getByRole("button", { name: "Avvia" }).click()
+  await expect(page.getByRole("table")).toBeVisible()
   const botURL = page.url()
-  for (const url of [botURL, `${botURL}/edit`, "/bots"]) {
+  for (const url of [botURL, `${botURL}/edit`, `${botURL}/trades/BTC:2000:short`, "/bots"]) {
     await page.goto(url)
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
     await expect(page.getByText("Caricamento…")).toHaveCount(0)

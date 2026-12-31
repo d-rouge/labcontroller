@@ -12,16 +12,21 @@ LabController is the control plane for the trading system. Sign in with a userna
 | `GET /api/auth/session` | Valid session | Verifies the account and returns the expiry and a non-secret identifier for partitioning browser data in memory. |
 | `POST /api/auth/logout` | Valid session and trusted origin | Revokes the database session and expires the cookie. |
 | `GET`, `POST /api/bots`, `GET`, `PUT /api/bots/{botId}` | `user` or `admin` role, own bots only | Lists, saves, reads and changes bot configurations. A bot of another account returns the same `404` as a missing one. |
+| `GET /api/bot-runs`, `GET /api/bots/{botId}/run`, `/results`, `/trades`, `/trades/{tradeId}` | `user` or `admin` role, own bots only | State, results and trades of the bots, read from the bot controller. |
+| `POST /api/bots/{botId}/start`, `/pause`, `/resume`, `/stop` | `user` or `admin` role, own bots only | Commands for the bot controller. Starting requires the current revision. |
+| `GET /api/markets` | `user` or `admin` role | Markets of the venue with their highest leverage, at most a minute old. |
 | `GET`, `POST /api/journal/entries`, `GET`, `PUT`, `DELETE /api/journal/entries/{entryId}` | `user` or `admin` role, own notes only | Lists and filters, saves, reads, changes and deletes journal notes. A note of another account returns the same `404` as a missing one. |
 | `GET`, `POST /api/accounts`, `PATCH /api/accounts/{accountId}` | `admin` role | Lists and creates accounts, and suspends or reactivates them. |
 
 An account has one of two roles. A `user` manages only their own bots and journal. An `admin` does the same and also manages accounts, without access to other accounts' bots or notes. The server takes the owner from the session and never from the request. Operations without a declared permission are denied.
 
-Bots are saved configurations for paper trading with the EMA/ATR strategy. Each one carries the limits its owner chose: risk per trade, maximum daily loss, maximum drawdown, trades per day and leverage. The panel sets no maximum of its own, except that losses stop at 100% and the risk per trade cannot exceed the daily loss. Users list, create and edit their bots from the Bot page. Nothing starts bots yet. Each update must carry the revision it is based on, and an outdated one returns `409`. There are no screens for accounts yet.
+Bots are saved configurations for paper trading with the EMA/ATR strategy. Each one carries the limits its owner chose: risk per trade, maximum daily loss, maximum drawdown, trades per day and leverage. The panel sets no maximum of its own, except that losses stop at 100% and the risk per trade cannot exceed the daily loss. Users list, create and edit their bots from the Bot page. From its page they start it, pause it (no new entries, the open position is still managed), stop it and read its results and trades. Each update must carry the revision it is based on, and an outdated one returns `409`. There are no screens for accounts yet.
 
 A journal note has a day, a title, plain text and up to 10 tags, and can refer to one of its owner's bots. With a bot, a note can also carry the ID of one of its trades. The panel stores that ID as opaque text and does not check that the trade exists. The Journal pages list and filter the notes, and create, show, change and delete them. Unsaved text survives a session check, and typing extends the session until its absolute limit.
 
 The server checks access before invoking the route handler. The [OpenAPI contract](api/openapi.yaml) applies session-cookie security by default and sets `security: []` on login. New API operations inherit that protection and must also check permissions for their action and resource. API errors use `application/problem+json`. SPA routes such as `/login`, `/dashboard` and `/journal` serve a generic HTML shell. Protected screens render after the server verifies the session.
+
+The bot controller of ferrobot runs the bot processes. The panel calls its private API with one token for all users, so it checks the owner of a bot in its own database before every call and passes that owner on. Traffic is plain HTTP: keep both on the loopback interface or a private network. When the controller does not answer, the panel shows the bots as unreachable and never the last known state. An open bot page reads the state every few seconds, which also keeps the session from expiring for inactivity. The absolute session limit still applies.
 
 ## Configuration
 
@@ -36,6 +41,7 @@ Use Go 1.27.5, Node.js 24.22.1, npm 11.19.1, and PostgreSQL 17. The backend uses
 | `DATABASE_MIGRATION_URL` | PostgreSQL URI for a migration role. When set on API startup, migrations run before the server starts. Also used by `make migrate`. |
 | `DATABASE_ACCOUNT_URL` | PostgreSQL URI for the administrator role used to create local accounts. |
 | `LABCONTROLLER_USERNAME`, `LABCONTROLLER_PASSWORD` | Optional credentials for a single development account. Set both with `APP_MODE=development`. |
+| `CONTROLLER_URL`, `CONTROLLER_TOKEN` | Address (scheme and host) and token of the [bot controller](https://github.com/d-rouge/ferrobot/blob/main/docs/CONTROLLER.md). Set both, or neither to use the panel without starting bots. |
 | `SPA_DIR` | Path to the Vite build. Required in production. |
 | `SESSION_IDLE`, `SESSION_ABSOLUTE` | Idle and absolute session limits. Defaults are `30m` and `8h`. |
 

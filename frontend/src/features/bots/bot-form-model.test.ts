@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { zBotSettings } from "@/api/generated/zod.gen"
-import { botFormSchema, botFormValues, botSettings, newBotValues, type BotFormValues } from "./bot-form-model"
+import { botFormSchema, botFormSchemaFor, botFormValues, botSettings, newBotValues, type BotFormValues } from "./bot-form-model"
 
 const values: BotFormValues = { ...newBotValues, name: " Pullback ", market: "btc" }
 
@@ -49,5 +49,15 @@ describe("bot form", () => {
     [{ riskPerTrade: "3" }, "riskPerTrade"],
   ])("rejects %o", (changes, field) => {
     expect(errors(changes)).toEqual([field])
+  })
+
+  it("takes the highest leverage and the known markets from the venue", () => {
+    const venue = { readAt: "2026-12-31T19:50:00Z", items: [{ market: "BTC", maxLeverage: 50 }] }
+    const issues = (changes: Partial<BotFormValues>, markets?: typeof venue) =>
+      botFormSchemaFor(markets).safeParse({ ...values, ...changes }).error?.issues.map((issue) => issue.path.join(".")) ?? []
+    expect(issues({ leverage: "50" }, venue)).toEqual([])
+    expect(issues({ leverage: "51" }, venue)).toEqual(["leverage"])
+    expect(issues({ market: "NOPE" }, venue)).toEqual(["market"])
+    expect(issues({ market: "NOPE", leverage: "51" })).toEqual([])
   })
 })

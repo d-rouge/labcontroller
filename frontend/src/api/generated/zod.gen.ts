@@ -178,6 +178,131 @@ export const zJournalPage = z.object({
     next: zResourceId.optional()
 });
 
+/**
+ * Exact decimal number. Amounts of money are in US dollars.
+ */
+export const zAmount = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
+
+export const zBotStart = z.object({
+    revision: z.int().gte(1)
+});
+
+/**
+ * failed means that the controller gave up after repeated failures and waits for a new start.
+ */
+export const zBotRunState = z.enum([
+    'neverStarted',
+    'starting',
+    'running',
+    'paused',
+    'restarting',
+    'stopping',
+    'stopped',
+    'failed'
+]);
+
+export const zBotRun = z.object({
+    botId: zResourceId,
+    state: zBotRunState,
+    desired: z.enum([
+        'running',
+        'paused',
+        'stopped'
+    ]),
+    responding: z.boolean(),
+    revision: z.int().gte(1).optional(),
+    entriesAllowed: z.boolean().optional(),
+    entriesBlockedBy: z.string().optional(),
+    startedAt: z.iso.datetime().optional(),
+    lastSeenAt: z.iso.datetime().optional(),
+    restarts: z.int().gte(0),
+    lastError: z.string().optional()
+});
+
+export const zBotRunList = z.object({
+    items: z.array(zBotRun)
+});
+
+export const zTradeDirection = z.enum(['long', 'short']);
+
+export const zBotPosition = z.object({
+    tradeId: zTradeId,
+    direction: zTradeDirection,
+    quantity: zAmount,
+    entryPrice: zAmount,
+    stopPrice: zAmount,
+    targetPrice: zAmount.optional(),
+    openedAt: z.iso.datetime(),
+    markPrice: zAmount,
+    markedAt: z.iso.datetime(),
+    unrealizedPnlUsd: zAmount
+});
+
+/**
+ * The balance is the capital plus the realized result. The equity adds the result of the open position.
+ */
+export const zBotResults = z.object({
+    asOf: z.iso.datetime().optional(),
+    capitalUsd: zAmount,
+    balanceUsd: zAmount,
+    equityUsd: zAmount,
+    realizedPnlUsd: zAmount,
+    unrealizedPnlUsd: zAmount,
+    feesUsd: zAmount,
+    fundingUsd: zAmount,
+    closedTrades: z.int().gte(0),
+    winningTrades: z.int().gte(0),
+    fundingPending: z.boolean(),
+    position: zBotPosition.optional()
+});
+
+export const zTradeExecution = z.object({
+    id: z.string(),
+    kind: z.enum([
+        'open',
+        'reduce',
+        'close'
+    ]),
+    reason: z.string(),
+    at: z.iso.datetime(),
+    price: zAmount,
+    quantity: zAmount,
+    feeUsd: zAmount
+});
+
+export const zBotTrade = z.object({
+    tradeId: zTradeId,
+    number: z.int().gte(1),
+    direction: zTradeDirection,
+    quantity: zAmount,
+    entryPrice: zAmount,
+    stopPrice: zAmount,
+    targetPrice: zAmount.optional(),
+    openedAt: z.iso.datetime(),
+    closedAt: z.iso.datetime().optional(),
+    exitPrice: zAmount.optional(),
+    exitReason: z.string().optional(),
+    feesUsd: zAmount,
+    fundingUsd: zAmount,
+    pnlUsd: zAmount,
+    executions: z.array(zTradeExecution)
+});
+
+export const zBotTradePage = z.object({
+    items: z.array(zBotTrade).max(100),
+    next: z.int().gte(1).optional()
+});
+
+export const zMarket = z.object({
+    market: z.string(),
+    maxLeverage: z.int().gte(1)
+});
+
+export const zMarketList = z.object({
+    readAt: z.iso.datetime(),
+    items: z.array(zMarket)
+});
+
 export const zProblem = z.object({
     type: z.string(),
     title: z.string(),
@@ -208,6 +333,8 @@ export const zLimit = z.int().gte(1).lte(100).default(50);
 export const zAfter = zResourceId;
 
 export const zBotId = zResourceId;
+
+export const zTradeId2 = zTradeId;
 
 export const zAccountId = zResourceId;
 
@@ -266,6 +393,96 @@ export const zUpdateBotPath = z.object({
  * Bot updated. The revision has increased by one.
  */
 export const zUpdateBotResponse = zBot;
+
+/**
+ * State of the started bots.
+ */
+export const zListBotRunsResponse = zBotRunList;
+
+export const zGetBotRunPath = z.object({
+    botId: zResourceId
+});
+
+/**
+ * State of the bot.
+ */
+export const zGetBotRunResponse = zBotRun;
+
+export const zStartBotBody = zBotStart;
+
+export const zStartBotPath = z.object({
+    botId: zResourceId
+});
+
+/**
+ * Start accepted.
+ */
+export const zStartBotResponse = zBotRun;
+
+export const zPauseBotPath = z.object({
+    botId: zResourceId
+});
+
+/**
+ * Command accepted.
+ */
+export const zPauseBotResponse = zBotRun;
+
+export const zResumeBotPath = z.object({
+    botId: zResourceId
+});
+
+/**
+ * Command accepted.
+ */
+export const zResumeBotResponse = zBotRun;
+
+export const zStopBotPath = z.object({
+    botId: zResourceId
+});
+
+/**
+ * Command accepted.
+ */
+export const zStopBotResponse = zBotRun;
+
+export const zGetBotResultsPath = z.object({
+    botId: zResourceId
+});
+
+/**
+ * Results as last saved by the bot.
+ */
+export const zGetBotResultsResponse = zBotResults;
+
+export const zListBotTradesPath = z.object({
+    botId: zResourceId
+});
+
+export const zListBotTradesQuery = z.object({
+    limit: z.int().gte(1).lte(100).optional().default(50),
+    before: z.int().gte(1).lte(2147483647).optional()
+});
+
+/**
+ * One page of trades.
+ */
+export const zListBotTradesResponse = zBotTradePage;
+
+export const zGetBotTradePath = z.object({
+    botId: zResourceId,
+    tradeId: zTradeId
+});
+
+/**
+ * The trade.
+ */
+export const zGetBotTradeResponse = zBotTrade;
+
+/**
+ * Markets of the venue.
+ */
+export const zListMarketsResponse = zMarketList;
 
 export const zListAccountsQuery = z.object({
     limit: z.int().gte(1).lte(100).optional().default(50),

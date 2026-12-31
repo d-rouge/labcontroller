@@ -5,7 +5,7 @@ import type { Bot } from "@/api/generated/types.gen"
 import { PageHeading } from "@/components/page-heading"
 import { BotForm } from "./bot-form"
 import { LoadFailure, Loading } from "./load-status"
-import { botQuery } from "./queries"
+import { botQuery, botRunQuery } from "./queries"
 
 const page = "mx-auto w-full max-w-6xl px-6 py-10 md:px-10 md:py-14"
 const back = "mb-4 inline-block text-sm text-muted-foreground underline underline-offset-4"
@@ -40,6 +40,7 @@ export function EditBotScreen({ scope, botId }: { scope: string; botId: string }
 // Keeps the version the user started from, so a refresh in the background neither changes the form nor hides a conflict.
 function EditBot({ scope, loaded, failed, reload }: { scope: string; loaded: Bot; failed: boolean; reload: () => Promise<Bot | undefined> }) {
   const [bot, setBot] = useState(loaded)
+  const { data: run } = useQuery(botRunQuery(scope, bot.id))
   const showBot = useShowBot()
   async function restart() {
     const current = await reload()
@@ -48,6 +49,11 @@ function EditBot({ scope, loaded, failed, reload }: { scope: string; loaded: Bot
   return (
     <>
       <PageHeading title={`Modifica ${bot.settings.name}`} />
+      {run && run.state !== "neverStarted" && (
+        <p className="mt-6 max-w-prose rounded-xl bg-secondary p-4 text-sm">
+          Le modifiche valgono dal prossimo avvio. Non cambiare mercato o capitale: questo bot è già stato avviato e con valori diversi non può ripartire. Per quelli crea un nuovo bot.
+        </p>
+      )}
       <BotForm key={bot.revision} scope={scope} bot={bot} onSaved={showBot} onReload={() => void restart()} />
       {failed && <p role="alert" className="mt-4 text-sm text-destructive">Non è stato possibile caricare la versione attuale. Riprova tra poco.</p>}
     </>

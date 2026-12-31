@@ -20,6 +20,8 @@ import (
 
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/contract"
+	"github.com/d-rouge/labcontroller/internal/controller"
+	"github.com/d-rouge/labcontroller/internal/controller/controllertest"
 	"github.com/d-rouge/labcontroller/internal/store"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,9 +31,11 @@ const testOrigin = "http://127.0.0.1:8080"
 const fixturePassword = "integration-fixture-password"
 
 type harness struct {
-	handler http.Handler
-	db      *pgxpool.Pool
-	repo    *store.Store
+	handler    http.Handler
+	db         *pgxpool.Pool
+	repo       *store.Store
+	controller *controllertest.Fake
+	server     *httptest.Server
 }
 
 func setup(t *testing.T) harness {
@@ -99,17 +103,24 @@ func setup(t *testing.T) harness {
 	if _, err := auth.CreateAccount(ctx, repository, "OPERATOR", store.RoleUser, []byte(fixturePassword)); !errors.Is(err, store.ErrAccountExists) {
 		t.Fatalf("duplicate username: %v", err)
 	}
-	return harness{handler: newAuthHandler(t, repository, nil), db: db, repo: repository}
+	fake := controllertest.New()
+	server := httptest.NewServer(fake)
+	t.Cleanup(server.Close)
+	client, err := controller.New(server.URL, controllertest.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return harness{handler: newAuthHandler(t, repository, nil, client), db: db, repo: repository, controller: fake, server: server}
 }
 
-func newAuthHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount) http.Handler {
+func newAuthHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount, client *controller.Client) http.Handler {
 	t.Helper()
 	ctx := t.Context()
 	service, err := auth.NewService(repository, time.Minute, time.Hour, environment)
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := NewAPI(ctx, service, repository, slog.New(slog.NewTextHandler(io.Discard, nil)), testOrigin)
+	api, err := NewAPI(ctx, service, repository, client, slog.New(slog.NewTextHandler(io.Discard, nil)), testOrigin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +139,7 @@ func TestEnvironmentLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.handler = newAuthHandler(t, repository, configured)
+	h.handler = newAuthHandler(t, repository, configured, nil)
 	assertProblem(t, h.credentials(t, "operator", fixturePassword), 401, "invalid_credentials")
 	assertProblem(t, h.credentials(t, "envoperator", "incorrect"), 401, "invalid_credentials")
 	assertProblem(t, h.call("GET", "/api/auth/session", "", databaseCookie), 401, "session_required")
@@ -144,7 +155,7 @@ func TestEnvironmentLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.handler = newAuthHandler(t, repository, restarted)
+	h.handler = newAuthHandler(t, repository, restarted, nil)
 	assertProblem(t, h.call("GET", "/api/auth/session", "", cookie), 401, "session_required")
 	h.session(t, h.login(t, "envoperator"))
 }

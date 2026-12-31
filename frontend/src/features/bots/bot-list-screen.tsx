@@ -1,15 +1,24 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
+import type { BotRun } from "@/api/generated/types.gen"
 import { PageHeading } from "@/components/page-heading"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { formatUsd } from "./format"
 import { LoadFailure, Loading } from "./load-status"
-import { botListQuery } from "./queries"
+import { botListQuery, botRunsQuery } from "./queries"
+import { runStatus } from "./run-status"
+import { StatusBadge } from "./status-badge"
 
 export function BotListScreen({ scope, after }: { scope: string; after?: string }) {
   const { data, error, refetch } = useQuery(botListQuery(scope, after))
+  const runs = useQuery(botRunsQuery(scope))
+  // A bot that is missing from a complete answer was never started.
+  const run = (botId: string): BotRun | undefined => runs.data && (
+    runs.data.items.find((item) => item.botId === botId)
+    ?? { botId, state: "neverStarted", desired: "stopped", responding: true, restarts: 0 }
+  )
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-10 md:px-10 md:py-14">
       <PageHeading title="Bot">
@@ -28,7 +37,7 @@ export function BotListScreen({ scope, after }: { scope: string; after?: string 
             ) : (
               <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
                 {data.items.map(({ id, settings }) => (
-                  <li key={id} className="relative grid gap-x-6 gap-y-1 px-5 py-4 hover:bg-muted/50 sm:grid-cols-[1fr_auto] sm:items-center">
+                  <li key={id} className="relative grid gap-x-6 gap-y-1 px-5 py-4 hover:bg-muted/50 sm:grid-cols-[1fr_11rem_10rem] sm:items-center">
                     <div className="min-w-0">
                       <Link to="/bots/$botId" params={{ botId: id }}
                         className="font-medium wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">
@@ -38,6 +47,7 @@ export function BotListScreen({ scope, after }: { scope: string; after?: string 
                         {settings.market} · Paper · {settings.strategy.entryTimeframe} su {settings.strategy.trendTimeframe}
                       </p>
                     </div>
+                    <StatusBadge status={runStatus(run(id), runs.error)} />
                     <p className="text-sm tabular-nums sm:text-right">
                       <span className="text-muted-foreground">Capitale </span>{formatUsd(settings.capitalUsd)}
                     </p>

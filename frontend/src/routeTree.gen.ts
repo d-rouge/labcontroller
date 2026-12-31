@@ -21,6 +21,7 @@ import { Route as ProtectedBotsBotIdIndexRouteImport } from "./routes/_protected
 import { Route as ProtectedBotsBotIdEditRouteImport } from "./routes/_protected.bots.$botId.edit"
 import { Route as ProtectedJournalEntryIdIndexRouteImport } from "./routes/_protected.journal.$entryId.index"
 import { Route as ProtectedJournalEntryIdEditRouteImport } from "./routes/_protected.journal.$entryId.edit"
+import { Route as ProtectedBotsBotIdTradesTradeIdRouteImport } from "./routes/_protected.bots.$botId.trades.$tradeId"
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -83,6 +84,12 @@ const ProtectedJournalEntryIdEditRoute =
     path: "/journal/$entryId/edit",
     getParentRoute: () => ProtectedRoute,
   } as any)
+const ProtectedBotsBotIdTradesTradeIdRoute =
+  ProtectedBotsBotIdTradesTradeIdRouteImport.update({
+    id: "/bots/$botId/trades/$tradeId",
+    path: "/bots/$botId/trades/$tradeId",
+    getParentRoute: () => ProtectedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
@@ -96,6 +103,7 @@ export interface FileRoutesByFullPath {
   "/journal/$entryId/edit": typeof ProtectedJournalEntryIdEditRoute
   "/bots/$botId/": typeof ProtectedBotsBotIdIndexRoute
   "/journal/$entryId/": typeof ProtectedJournalEntryIdIndexRoute
+  "/bots/$botId/trades/$tradeId": typeof ProtectedBotsBotIdTradesTradeIdRoute
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute
@@ -109,6 +117,7 @@ export interface FileRoutesByTo {
   "/journal/$entryId/edit": typeof ProtectedJournalEntryIdEditRoute
   "/bots/$botId": typeof ProtectedBotsBotIdIndexRoute
   "/journal/$entryId": typeof ProtectedJournalEntryIdIndexRoute
+  "/bots/$botId/trades/$tradeId": typeof ProtectedBotsBotIdTradesTradeIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -124,6 +133,7 @@ export interface FileRoutesById {
   "/_protected/journal/$entryId/edit": typeof ProtectedJournalEntryIdEditRoute
   "/_protected/bots/$botId/": typeof ProtectedBotsBotIdIndexRoute
   "/_protected/journal/$entryId/": typeof ProtectedJournalEntryIdIndexRoute
+  "/_protected/bots/$botId/trades/$tradeId": typeof ProtectedBotsBotIdTradesTradeIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -139,6 +149,7 @@ export interface FileRouteTypes {
     | "/journal/$entryId/edit"
     | "/bots/$botId/"
     | "/journal/$entryId/"
+    | "/bots/$botId/trades/$tradeId"
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/"
@@ -152,6 +163,7 @@ export interface FileRouteTypes {
     | "/journal/$entryId/edit"
     | "/bots/$botId"
     | "/journal/$entryId"
+    | "/bots/$botId/trades/$tradeId"
   id:
     | "__root__"
     | "/"
@@ -166,6 +178,7 @@ export interface FileRouteTypes {
     | "/_protected/journal/$entryId/edit"
     | "/_protected/bots/$botId/"
     | "/_protected/journal/$entryId/"
+    | "/_protected/bots/$botId/trades/$tradeId"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -260,6 +273,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProtectedJournalEntryIdEditRouteImport
       parentRoute: typeof ProtectedRoute
     }
+    "/_protected/bots/$botId/trades/$tradeId": {
+      id: "/_protected/bots/$botId/trades/$tradeId"
+      path: "/bots/$botId/trades/$tradeId"
+      fullPath: "/bots/$botId/trades/$tradeId"
+      preLoaderRoute: typeof ProtectedBotsBotIdTradesTradeIdRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
   }
 }
 
@@ -273,6 +293,7 @@ interface ProtectedRouteChildren {
   ProtectedJournalEntryIdEditRoute: typeof ProtectedJournalEntryIdEditRoute
   ProtectedBotsBotIdIndexRoute: typeof ProtectedBotsBotIdIndexRoute
   ProtectedJournalEntryIdIndexRoute: typeof ProtectedJournalEntryIdIndexRoute
+  ProtectedBotsBotIdTradesTradeIdRoute: typeof ProtectedBotsBotIdTradesTradeIdRoute
 }
 
 const ProtectedRouteChildren: ProtectedRouteChildren = {
@@ -285,6 +306,7 @@ const ProtectedRouteChildren: ProtectedRouteChildren = {
   ProtectedJournalEntryIdEditRoute: ProtectedJournalEntryIdEditRoute,
   ProtectedBotsBotIdIndexRoute: ProtectedBotsBotIdIndexRoute,
   ProtectedJournalEntryIdIndexRoute: ProtectedJournalEntryIdIndexRoute,
+  ProtectedBotsBotIdTradesTradeIdRoute: ProtectedBotsBotIdTradesTradeIdRoute,
 }
 
 const ProtectedRouteWithChildren = ProtectedRoute._addFileChildren(

@@ -115,7 +115,7 @@ export type BotRisk = {
      */
     maxDailyTrades: number;
     /**
-     * The venue sets the highest leverage for each market. The server does not check it yet. The maximum here is only the range of the number.
+     * The venue sets the highest leverage for each market. It is checked when the bot starts, and listMarkets returns it. The maximum here is only the range of the number.
      */
     leverage: number;
 };
@@ -254,6 +254,159 @@ export type JournalPage = {
     next?: ResourceId;
 };
 
+/**
+ * Exact decimal number. Amounts of money are in US dollars.
+ */
+export type Amount = string;
+
+export type BotStart = {
+    /**
+     * The revision that the user saw.
+     */
+    revision: number;
+};
+
+/**
+ * failed means that the controller gave up after repeated failures and waits for a new start.
+ */
+export type BotRunState = 'neverStarted' | 'starting' | 'running' | 'paused' | 'restarting' | 'stopping' | 'stopped' | 'failed';
+
+export type BotRun = {
+    botId: ResourceId;
+    state: BotRunState;
+    /**
+     * What the user asked for. The controller applies it again after a restart.
+     */
+    desired: 'running' | 'paused' | 'stopped';
+    /**
+     * False when a running or paused bot has shown no activity for 20 seconds.
+     */
+    responding: boolean;
+    /**
+     * Revision last started.
+     */
+    revision?: number;
+    /**
+     * Whether the bot could open a position now. Absent when it is not running.
+     */
+    entriesAllowed?: boolean;
+    /**
+     * Reason code when entries are blocked.
+     */
+    entriesBlockedBy?: string;
+    startedAt?: string;
+    lastSeenAt?: string;
+    /**
+     * Automatic restarts since the last start.
+     */
+    restarts: number;
+    /**
+     * Why the last process ended badly, in English.
+     */
+    lastError?: string;
+};
+
+export type BotRunList = {
+    items: Array<BotRun>;
+};
+
+export type TradeDirection = 'long' | 'short';
+
+export type BotPosition = {
+    tradeId: TradeId;
+    direction: TradeDirection;
+    quantity: Amount;
+    entryPrice: Amount;
+    stopPrice: Amount;
+    targetPrice?: Amount;
+    openedAt: string;
+    markPrice: Amount;
+    markedAt: string;
+    unrealizedPnlUsd: Amount;
+};
+
+/**
+ * The balance is the capital plus the realized result. The equity adds the result of the open position.
+ */
+export type BotResults = {
+    /**
+     * When the bot saved these values. Absent if it never did.
+     */
+    asOf?: string;
+    capitalUsd: Amount;
+    balanceUsd: Amount;
+    equityUsd: Amount;
+    realizedPnlUsd: Amount;
+    unrealizedPnlUsd: Amount;
+    feesUsd: Amount;
+    fundingUsd: Amount;
+    closedTrades: number;
+    winningTrades: number;
+    /**
+     * A funding payment may still be missing from the totals.
+     */
+    fundingPending: boolean;
+    position?: BotPosition;
+};
+
+export type TradeExecution = {
+    id: string;
+    kind: 'open' | 'reduce' | 'close';
+    reason: string;
+    at: string;
+    price: Amount;
+    quantity: Amount;
+    feeUsd: Amount;
+};
+
+export type BotTrade = {
+    tradeId: TradeId;
+    /**
+     * Position in the history of the bot. It never changes.
+     */
+    number: number;
+    direction: TradeDirection;
+    quantity: Amount;
+    entryPrice: Amount;
+    stopPrice: Amount;
+    targetPrice?: Amount;
+    openedAt: string;
+    /**
+     * Absent while the trade is open.
+     */
+    closedAt?: string;
+    exitPrice?: Amount;
+    /**
+     * STOP, TARGET, STRATEGY, RISK, EMERGENCY, EXTERNAL or LIQUIDATION.
+     */
+    exitReason?: string;
+    feesUsd: Amount;
+    fundingUsd: Amount;
+    pnlUsd: Amount;
+    /**
+     * Oldest first.
+     */
+    executions: Array<TradeExecution>;
+};
+
+export type BotTradePage = {
+    items: Array<BotTrade>;
+    /**
+     * Pass as before to read older trades. Absent on the last page.
+     */
+    next?: number;
+};
+
+export type Market = {
+    market: string;
+    maxLeverage: number;
+};
+
+export type MarketList = {
+    readAt: string;
+    items: Array<Market>;
+};
+
 export type Problem = {
     type: string;
     title: string;
@@ -290,6 +443,8 @@ export type Limit = number;
 export type After = ResourceId;
 
 export type BotId = ResourceId;
+
+export type TradeId2 = TradeId;
 
 export type AccountId = ResourceId;
 
@@ -646,6 +801,574 @@ export type UpdateBotResponses = {
 };
 
 export type UpdateBotResponse = UpdateBotResponses[keyof UpdateBotResponses];
+
+export type ListBotRunsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/bot-runs';
+};
+
+export type ListBotRunsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ListBotRunsError = ListBotRunsErrors[keyof ListBotRunsErrors];
+
+export type ListBotRunsResponses = {
+    /**
+     * State of the started bots.
+     */
+    200: BotRunList;
+};
+
+export type ListBotRunsResponse = ListBotRunsResponses[keyof ListBotRunsResponses];
+
+export type GetBotRunData = {
+    body?: never;
+    path: {
+        botId: ResourceId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}/run';
+};
+
+export type GetBotRunErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetBotRunError = GetBotRunErrors[keyof GetBotRunErrors];
+
+export type GetBotRunResponses = {
+    /**
+     * State of the bot.
+     */
+    200: BotRun;
+};
+
+export type GetBotRunResponse = GetBotRunResponses[keyof GetBotRunResponses];
+
+export type StartBotData = {
+    body: BotStart;
+    path: {
+        botId: ResourceId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}/start';
+};
+
+export type StartBotErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type StartBotError = StartBotErrors[keyof StartBotErrors];
+
+export type StartBotResponses = {
+    /**
+     * Start accepted.
+     */
+    200: BotRun;
+};
+
+export type StartBotResponse = StartBotResponses[keyof StartBotResponses];
+
+export type PauseBotData = {
+    body?: never;
+    path: {
+        botId: ResourceId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}/pause';
+};
+
+export type PauseBotErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type PauseBotError = PauseBotErrors[keyof PauseBotErrors];
+
+export type PauseBotResponses = {
+    /**
+     * Command accepted.
+     */
+    200: BotRun;
+};
+
+export type PauseBotResponse = PauseBotResponses[keyof PauseBotResponses];
+
+export type ResumeBotData = {
+    body?: never;
+    path: {
+        botId: ResourceId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}/resume';
+};
+
+export type ResumeBotErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ResumeBotError = ResumeBotErrors[keyof ResumeBotErrors];
+
+export type ResumeBotResponses = {
+    /**
+     * Command accepted.
+     */
+    200: BotRun;
+};
+
+export type ResumeBotResponse = ResumeBotResponses[keyof ResumeBotResponses];
+
+export type StopBotData = {
+    body?: never;
+    path: {
+        botId: ResourceId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}/stop';
+};
+
+export type StopBotErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type StopBotError = StopBotErrors[keyof StopBotErrors];
+
+export type StopBotResponses = {
+    /**
+     * Command accepted.
+     */
+    200: BotRun;
+};
+
+export type StopBotResponse = StopBotResponses[keyof StopBotResponses];
+
+export type GetBotResultsData = {
+    body?: never;
+    path: {
+        botId: ResourceId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}/results';
+};
+
+export type GetBotResultsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetBotResultsError = GetBotResultsErrors[keyof GetBotResultsErrors];
+
+export type GetBotResultsResponses = {
+    /**
+     * Results as last saved by the bot.
+     */
+    200: BotResults;
+};
+
+export type GetBotResultsResponse = GetBotResultsResponses[keyof GetBotResultsResponses];
+
+export type ListBotTradesData = {
+    body?: never;
+    path: {
+        botId: ResourceId;
+    };
+    query?: {
+        /**
+         * Maximum number of items to return.
+         */
+        limit?: number;
+        /**
+         * The next value of the previous page.
+         */
+        before?: number;
+    };
+    url: '/api/bots/{botId}/trades';
+};
+
+export type ListBotTradesErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ListBotTradesError = ListBotTradesErrors[keyof ListBotTradesErrors];
+
+export type ListBotTradesResponses = {
+    /**
+     * One page of trades.
+     */
+    200: BotTradePage;
+};
+
+export type ListBotTradesResponse = ListBotTradesResponses[keyof ListBotTradesResponses];
+
+export type GetBotTradeData = {
+    body?: never;
+    path: {
+        botId: ResourceId;
+        tradeId: TradeId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}/trades/{tradeId}';
+};
+
+export type GetBotTradeErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetBotTradeError = GetBotTradeErrors[keyof GetBotTradeErrors];
+
+export type GetBotTradeResponses = {
+    /**
+     * The trade.
+     */
+    200: BotTrade;
+};
+
+export type GetBotTradeResponse = GetBotTradeResponses[keyof GetBotTradeResponses];
+
+export type ListMarketsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/markets';
+};
+
+export type ListMarketsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ListMarketsError = ListMarketsErrors[keyof ListMarketsErrors];
+
+export type ListMarketsResponses = {
+    /**
+     * Markets of the venue.
+     */
+    200: MarketList;
+};
+
+export type ListMarketsResponse = ListMarketsResponses[keyof ListMarketsResponses];
 
 export type ListAccountsData = {
     body?: never;

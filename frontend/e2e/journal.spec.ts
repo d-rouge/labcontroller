@@ -69,7 +69,7 @@ test("filters notes and keeps the filters in the address", async ({ page }) => {
   await signIn(page)
   await page.goto("/bots/new")
   await page.getByRole("textbox", { name: "Nome" }).fill("Bot del journal")
-  await page.getByRole("textbox", { name: "Mercato" }).fill("BTC")
+  await page.getByRole("combobox", { name: "Mercato" }).fill("BTC")
   await page.getByRole("button", { name: "Crea bot" }).click()
   await expect(title(page, "Bot del journal")).toBeVisible()
   await writeNote(page, { title: "Nota vecchia", day: "2025-01-10", tags: "filtri" })
@@ -106,7 +106,7 @@ test("starts a note from a trade and keeps the reference until the bot changes",
   await signIn(page)
   await page.goto("/bots/new")
   await page.getByRole("textbox", { name: "Nome" }).fill("Bot con operazioni")
-  await page.getByRole("textbox", { name: "Mercato" }).fill("BTC")
+  await page.getByRole("combobox", { name: "Mercato" }).fill("BTC")
   await page.getByRole("button", { name: "Crea bot" }).click()
   await expect(title(page, "Bot con operazioni")).toBeVisible()
   const about = `botId=${new URL(page.url()).pathname.split("/").pop()}&tradeId=${encodeURIComponent("BTC-PERP:1800002700000:LONG")}`

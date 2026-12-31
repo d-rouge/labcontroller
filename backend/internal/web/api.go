@@ -15,6 +15,7 @@ import (
 
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/contract"
+	"github.com/d-rouge/labcontroller/internal/controller"
 	"github.com/d-rouge/labcontroller/internal/store"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -33,6 +34,7 @@ const (
 type api struct {
 	auth          *auth.Service
 	store         *store.Store
+	controller    *controller.Client
 	logger        *slog.Logger
 	publicOrigin  string
 	secureCookies bool
@@ -47,12 +49,13 @@ type requestState struct {
 	session       auth.Session
 }
 
-func NewAPI(ctx context.Context, service *auth.Service, repository *store.Store, logger *slog.Logger, publicOrigin string) (http.Handler, error) {
+// NewAPI accepts a nil client: then every operation that needs the bot controller fails with controller_not_configured.
+func NewAPI(ctx context.Context, service *auth.Service, repository *store.Store, client *controller.Client, logger *slog.Logger, publicOrigin string) (http.Handler, error) {
 	if service == nil || repository == nil || logger == nil || publicOrigin == "" {
 		return nil, errors.New("invalid API dependencies")
 	}
 	s := &api{
-		auth: service, store: repository, logger: logger, publicOrigin: publicOrigin,
+		auth: service, store: repository, controller: client, logger: logger, publicOrigin: publicOrigin,
 		secureCookies: strings.HasPrefix(publicOrigin, "https://"),
 		sessionCookie: "lc_session",
 		loginLimit:    rate.NewLimiter(2, 20),
@@ -127,7 +130,8 @@ func (s *api) boundary(next http.Handler) http.Handler {
 			}
 		}()
 
-		if r.URL.Path != r.URL.EscapedPath() || path.Clean(r.URL.Path) != r.URL.Path {
+		// Browsers may escape the colon, which trade IDs contain. No other escape is accepted.
+		if r.URL.Path != strings.ReplaceAll(r.URL.EscapedPath(), "%3A", ":") || path.Clean(r.URL.Path) != r.URL.Path {
 			s.problem(w, http.StatusNotFound, "api_not_found")
 			return
 		}
@@ -170,7 +174,12 @@ func (s *api) boundary(next http.Handler) http.Handler {
 			s.rejectedBody(w, status)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestContextKey{}, state)))
+		checked := r.WithContext(context.WithValue(r.Context(), requestContextKey{}, state))
+		// The validator and the router must see the same path that was checked here.
+		plain := *r.URL
+		plain.RawPath = ""
+		checked.URL = &plain
+		next.ServeHTTP(w, checked)
 	})
 }
 

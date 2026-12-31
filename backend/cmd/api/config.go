@@ -8,12 +8,14 @@ import (
 	"time"
 
 	"github.com/d-rouge/labcontroller/internal/auth"
+	"github.com/d-rouge/labcontroller/internal/controller"
 )
 
 type config struct {
 	mode, listen, origin, postgresURI, migrationURI, spaDir string
 	idle, absolute                                          time.Duration
 	environment                                             *auth.EnvironmentAccount
+	controller                                              *controller.Client
 }
 
 func loadConfig() (config, error) {
@@ -67,8 +69,27 @@ func loadConfig() (config, error) {
 	if cfg.idle > cfg.absolute {
 		return cfg, errors.New("SESSION_IDLE exceeds SESSION_ABSOLUTE")
 	}
+	cfg.controller, err = loadController()
+	if err != nil {
+		return cfg, err
+	}
 	cfg.environment, err = loadEnvironmentAccount(cfg.mode)
 	return cfg, err
+}
+
+// loadController returns nil when neither variable is set: the panel then works without starting bots.
+func loadController() (*controller.Client, error) {
+	address, token := os.Getenv("CONTROLLER_URL"), os.Getenv("CONTROLLER_TOKEN")
+	if address == "" && token == "" {
+		return nil, nil
+	}
+	if address == "" || token == "" {
+		return nil, errors.New("CONTROLLER_URL and CONTROLLER_TOKEN must be set together")
+	}
+	if err := os.Unsetenv("CONTROLLER_TOKEN"); err != nil {
+		return nil, errors.New("clear controller token from the process environment")
+	}
+	return controller.New(address, token)
 }
 
 func loadEnvironmentAccount(mode string) (*auth.EnvironmentAccount, error) {

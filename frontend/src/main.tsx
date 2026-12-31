@@ -7,7 +7,12 @@ import { routeTree } from "./routeTree.gen"
 import "./index.css"
 
 const queryClient = createQueryClient()
-const router = createRouter({ routeTree, context: { queryClient } })
+const router = createRouter({
+  routeTree,
+  context: { queryClient },
+  // Trade IDs contain it.
+  pathParamsAllowedCharacters: [":"],
+})
 
 declare module "@tanstack/react-router" {
   interface Register {

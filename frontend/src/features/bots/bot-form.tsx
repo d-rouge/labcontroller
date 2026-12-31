@@ -1,6 +1,6 @@
-import { revalidateLogic, useForm } from "@tanstack/react-form"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useRef } from "react"
+import { useStore, revalidateLogic, useForm } from "@tanstack/react-form"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useId, useMemo, useRef } from "react"
 import type { Bot } from "@/api/generated/types.gen"
 import { HTTPError, NetworkError } from "@/api/http"
 import { FormField } from "@/components/form-field"
@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { useSessionActivity } from "@/features/auth/use-session-activity"
-import { botFormSchema, botFormValues, botSettings, newBotValues, timeframes, type BotFormValues } from "./bot-form-model"
-import { botQuery, saveBot } from "./queries"
+import { botFormSchemaFor, botFormValues, findMarket, botSettings, newBotValues, timeframes, type BotFormValues } from "./bot-form-model"
+import { botQuery, marketsQuery, saveBot } from "./queries"
 
 type Field = { name: keyof BotFormValues; label: string; hint?: string; kind?: "text" | "timeframe" }
 
@@ -45,7 +45,7 @@ const groups: { title: string; hint: string; fields: Field[] }[] = [
       { name: "maxDailyLoss", label: "Perdita massima giornaliera (%)" },
       { name: "maxDrawdown", label: "Drawdown massimo (%)", hint: "Calo dal saldo più alto" },
       { name: "maxDailyTrades", label: "Operazioni al giorno" },
-      { name: "leverage", label: "Leva", hint: "Il massimo dipende dal mercato e qui non è ancora controllato" },
+      { name: "leverage", label: "Leva" },
     ],
   },
 ]
@@ -75,6 +75,10 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
   const request = useRef<AbortController>(null)
   useEffect(() => () => request.current?.abort(), [])
 
+  const { data: markets, error: marketsError } = useQuery(marketsQuery(scope))
+  const schema = useMemo(() => botFormSchemaFor(markets), [markets])
+  const marketList = useId()
+
   const save = useMutation({
     mutationFn: (values: BotFormValues) => {
       request.current = new AbortController()
@@ -90,9 +94,14 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
   const form = useForm({
     defaultValues: bot ? botFormValues(bot.settings) : newBotValues,
     validationLogic: revalidateLogic(),
-    validators: { onDynamic: botFormSchema },
+    validators: { onDynamic: schema },
     onSubmit: ({ value }) => save.mutate(value),
   })
+  const market = useStore(form.store, (state) => state.values.market)
+  const venue = findMarket(markets, market)
+  const leverageHint = venue ? `Al massimo ${venue.maxLeverage} per ${venue.market} su Lighter`
+    : marketsError ? "Il massimo di Lighter non è disponibile ora. Sarà controllato all’avvio"
+    : "Il massimo dipende dal mercato"
   const conflict = save.error instanceof HTTPError && save.error.status === 409
 
   async function submit() {
@@ -117,14 +126,14 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
                     onChange: (event: { target: { value: string } }) => field.handleChange(event.target.value),
                   }
                   return (
-                    <FormField label={label} hint={hint} error={field.state.meta.errors[0]?.message}>
+                    <FormField label={label} hint={name === "leverage" ? leverageHint : hint} error={field.state.meta.errors[0]?.message}>
                       {(control) => kind === "timeframe" ? (
                         <NativeSelect {...control} {...shared} className="bg-card">
                           {timeframes.map((timeframe) => <option key={timeframe}>{timeframe}</option>)}
                         </NativeSelect>
                       ) : (
                         <Input {...control} {...shared} type="text" inputMode={kind === "text" ? undefined : "decimal"}
-                          autoComplete="off" spellCheck={false} className="h-11 bg-card px-3" />
+                          autoComplete="off" list={name === "market" ? marketList : undefined} spellCheck={false} className="h-11 bg-card px-3" />
                       )}
                     </FormField>
                   )
@@ -134,6 +143,7 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
           </div>
         </fieldset>
       ))}
+      <datalist id={marketList}>{markets?.items.map((item) => <option key={item.market} value={item.market} />)}</datalist>
       {conflict ? (
         <div role="alert" className="space-y-3 rounded-lg border border-destructive/25 bg-card p-4 text-sm">
           <p>Il bot è cambiato dopo che hai aperto questa pagina. Il salvataggio è stato fermato per non sovrascrivere la versione attuale.</p>

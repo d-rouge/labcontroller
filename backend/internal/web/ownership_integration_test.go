@@ -206,7 +206,7 @@ func TestEnvironmentAccountOwnsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.handler = newAuthHandler(t, h.repo, configured)
+	h.handler = newAuthHandler(t, h.repo, configured, nil)
 	cookie := h.login(t, "envoperator")
 	assertProblem(t, h.send("GET", "/api/bots", "", cookie), 403, "permission_denied")
 	assertProblem(t, h.send("POST", "/api/bots", botJSON, cookie), 403, "permission_denied")

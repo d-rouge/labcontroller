@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetBotData, GetBotErrors, GetBotResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
+import type { CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -132,6 +132,174 @@ export const updateBot = <ThrowOnError extends boolean = false>(options: Options
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Read the state of the bots that the signed-in account has started
+ *
+ * One item for each owned bot that was started at least once, without pagination. A bot that is missing here was
+ * never started. When the controller does not answer, the request fails with 503 and the code controller_unavailable,
+ * and the state of the bots is unknown.
+ *
+ */
+export const listBotRuns = <ThrowOnError extends boolean = false>(options?: Options<ListBotRunsData, ThrowOnError>): RequestResult<ListBotRunsResponses, ListBotRunsErrors, ThrowOnError> => (options?.client ?? client).get<ListBotRunsResponses, ListBotRunsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bot-runs',
+    ...options
+});
+
+/**
+ * Read the state of a bot owned by the signed-in account
+ */
+export const getBotRun = <ThrowOnError extends boolean = false>(options: Options<GetBotRunData, ThrowOnError>): RequestResult<GetBotRunResponses, GetBotRunErrors, ThrowOnError> => (options.client ?? client).get<GetBotRunResponses, GetBotRunErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}/run',
+    ...options
+});
+
+/**
+ * Start a bot owned by the signed-in account with its saved configuration
+ *
+ * Requires the configured browser origin. The revision must match the stored one, otherwise the request fails with
+ * 409 and the code revision_conflict. Returns before the bot is running: read the state to follow it. Repeating the
+ * request is harmless. Other codes are bot_settings_refused, leverage_above_venue_max, ledger_conflict (market or
+ * capital changed after the first start), connection_limit, bot_active, bot_stopping, stale_revision and
+ * venue_unavailable.
+ *
+ */
+export const startBot = <ThrowOnError extends boolean = false>(options: Options<StartBotData, ThrowOnError>): RequestResult<StartBotResponses, StartBotErrors, ThrowOnError> => (options.client ?? client).post<StartBotResponses, StartBotErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}/start',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Block new entries of a running bot
+ *
+ * Requires the configured browser origin and has no body. The bot keeps managing an open position. The choice holds after a restart.
+ * Repeating the request is harmless. A bot that is not active returns 409 with the code bot_stopped.
+ *
+ */
+export const pauseBot = <ThrowOnError extends boolean = false>(options: Options<PauseBotData, ThrowOnError>): RequestResult<PauseBotResponses, PauseBotErrors, ThrowOnError> => (options.client ?? client).post<PauseBotResponses, PauseBotErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}/pause',
+    ...options
+});
+
+/**
+ * Allow new entries of a paused bot again
+ *
+ * Requires the configured browser origin and has no body. Only an active bot can be resumed.
+ * Repeating the request is harmless. A bot that is not active returns 409 with the code bot_stopped.
+ *
+ */
+export const resumeBot = <ThrowOnError extends boolean = false>(options: Options<ResumeBotData, ThrowOnError>): RequestResult<ResumeBotResponses, ResumeBotErrors, ThrowOnError> => (options.client ?? client).post<ResumeBotResponses, ResumeBotErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}/resume',
+    ...options
+});
+
+/**
+ * End the process of a bot
+ *
+ * Requires the configured browser origin and has no body. An open simulated position stays saved, and nothing manages it until the next start.
+ * Repeating the request is harmless. A bot that is not active returns 409 with the code bot_stopped.
+ *
+ */
+export const stopBot = <ThrowOnError extends boolean = false>(options: Options<StopBotData, ThrowOnError>): RequestResult<StopBotResponses, StopBotErrors, ThrowOnError> => (options.client ?? client).post<StopBotResponses, StopBotErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}/stop',
+    ...options
+});
+
+/**
+ * Read the results of a bot owned by the signed-in account
+ *
+ * Returns 404 with the code bot_never_started before the first start.
+ */
+export const getBotResults = <ThrowOnError extends boolean = false>(options: Options<GetBotResultsData, ThrowOnError>): RequestResult<GetBotResultsResponses, GetBotResultsErrors, ThrowOnError> => (options.client ?? client).get<GetBotResultsResponses, GetBotResultsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}/results',
+    ...options
+});
+
+/**
+ * List the trades of a bot owned by the signed-in account
+ *
+ * Newest first. Returns 404 with the code bot_never_started before the first start.
+ */
+export const listBotTrades = <ThrowOnError extends boolean = false>(options: Options<ListBotTradesData, ThrowOnError>): RequestResult<ListBotTradesResponses, ListBotTradesErrors, ThrowOnError> => (options.client ?? client).get<ListBotTradesResponses, ListBotTradesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}/trades',
+    ...options
+});
+
+/**
+ * Read one trade of a bot owned by the signed-in account
+ *
+ * Returns 404 with the code trade_not_found when the bot has no trade with this ID.
+ */
+export const getBotTrade = <ThrowOnError extends boolean = false>(options: Options<GetBotTradeData, ThrowOnError>): RequestResult<GetBotTradeResponses, GetBotTradeErrors, ThrowOnError> => (options.client ?? client).get<GetBotTradeResponses, GetBotTradeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}/trades/{tradeId}',
+    ...options
+});
+
+/**
+ * List the markets a bot can trade, with the highest leverage the venue allows
+ *
+ * Read from the venue at most a minute earlier. When the venue does not answer, the request fails with 502 and the
+ * code venue_unavailable. It never returns an assumed value.
+ *
+ */
+export const listMarkets = <ThrowOnError extends boolean = false>(options?: Options<ListMarketsData, ThrowOnError>): RequestResult<ListMarketsResponses, ListMarketsErrors, ThrowOnError> => (options?.client ?? client).get<ListMarketsResponses, ListMarketsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/markets',
+    ...options
 });
 
 /**

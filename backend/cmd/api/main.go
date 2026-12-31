@@ -53,7 +53,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	api, err := web.NewAPI(startup, service, repository, log, cfg.origin)
+	api, err := web.NewAPI(startup, service, repository, cfg.controller, log, cfg.origin)
 	if err != nil {
 		return errors.New("initialize API contract")
 	}
@@ -94,7 +94,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 		}
 	}()
 	defer func() { stopCleanup(); <-cleanupDone }()
-	log.Info("API listening", "address", listener.Addr().String(), "environmentLogin", cfg.environment != nil)
+	log.Info("API listening", "address", listener.Addr().String(), "environmentLogin", cfg.environment != nil, "botController", cfg.controller != nil)
 	return serve(ctx, srv, listener)
 }
 

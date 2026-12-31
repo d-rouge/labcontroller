@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { BotSettings } from "@/api/generated/types.gen"
+import type { BotSettings, MarketList } from "@/api/generated/types.gen"
 import { zBotSettings, zTimeframe } from "@/api/generated/zod.gen"
 
 export const timeframes = zTimeframe.options
@@ -102,6 +102,24 @@ export const botFormSchema = z.object({
     context.addIssue({ code: "custom", path: ["riskPerTrade"], message: "Non può superare la perdita massima giornaliera." })
   }
 })
+
+/** Adds the rules of the venue. Without a reading there is nothing to check, and the bot is checked when it starts. */
+export function botFormSchemaFor(markets: MarketList | undefined) {
+  if (!markets) return botFormSchema
+  return botFormSchema.superRefine(({ market, leverage }, context) => {
+    const venue = findMarket(markets, market)
+    if (!venue) {
+      context.addIssue({ code: "custom", path: ["market"], message: `Lighter non ha un mercato ${market} attivo.` })
+    } else if (leverage > venue.maxLeverage) {
+      context.addIssue({ code: "custom", path: ["leverage"], message: `Per ${market} Lighter consente al massimo ${venue.maxLeverage}.` })
+    }
+  })
+}
+
+export function findMarket(markets: MarketList | undefined, market: string) {
+  const symbol = market.trim().toUpperCase()
+  return markets?.items.find((item) => item.market.toUpperCase() === symbol)
+}
 
 export function botSettings(values: BotFormValues): BotSettings {
   const {
