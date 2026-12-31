@@ -5,8 +5,11 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"time"
 
+	"github.com/d-rouge/labcontroller/internal/assistant"
+	"github.com/d-rouge/labcontroller/internal/assistant/claude"
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/controller"
 )
@@ -16,6 +19,7 @@ type config struct {
 	idle, absolute                                          time.Duration
 	environment                                             *auth.EnvironmentAccount
 	controller                                              *controller.Client
+	assistant                                               *assistant.Assistant
 }
 
 func loadConfig() (config, error) {
@@ -73,6 +77,10 @@ func loadConfig() (config, error) {
 	if err != nil {
 		return cfg, err
 	}
+	cfg.assistant, err = loadAssistant()
+	if err != nil {
+		return cfg, err
+	}
 	cfg.environment, err = loadEnvironmentAccount(cfg.mode)
 	return cfg, err
 }
@@ -90,6 +98,38 @@ func loadController() (*controller.Client, error) {
 		return nil, errors.New("clear controller token from the process environment")
 	}
 	return controller.New(address, token)
+}
+
+const defaultDailyQuestions = 30
+
+// loadAssistant returns nil without a key: the panel then sends nothing to an AI service.
+// To use another service, build its provider here.
+func loadAssistant() (*assistant.Assistant, error) {
+	key := os.Getenv("ASSISTANT_API_KEY")
+	if key == "" {
+		return nil, nil
+	}
+	if err := os.Unsetenv("ASSISTANT_API_KEY"); err != nil {
+		return nil, errors.New("clear the assistant key from the process environment")
+	}
+	address, model := os.Getenv("ASSISTANT_URL"), os.Getenv("ASSISTANT_MODEL")
+	if address == "" {
+		address = claude.DefaultURL
+	}
+	if model == "" {
+		model = claude.DefaultModel
+	}
+	provider, err := claude.New(address, key, model)
+	if err != nil {
+		return nil, err
+	}
+	daily := defaultDailyQuestions
+	if value := os.Getenv("ASSISTANT_DAILY_QUESTIONS"); value != "" {
+		if daily, err = strconv.Atoi(value); err != nil {
+			return nil, errors.New("ASSISTANT_DAILY_QUESTIONS must be a whole number")
+		}
+	}
+	return assistant.New(provider, daily)
 }
 
 func loadEnvironmentAccount(mode string) (*auth.EnvironmentAccount, error) {

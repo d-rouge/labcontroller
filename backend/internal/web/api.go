@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/d-rouge/labcontroller/internal/assistant"
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/contract"
 	"github.com/d-rouge/labcontroller/internal/controller"
@@ -35,11 +36,14 @@ type api struct {
 	auth          *auth.Service
 	store         *store.Store
 	controller    *controller.Client
+	assistant     *assistant.Assistant
 	logger        *slog.Logger
 	publicOrigin  string
 	secureCookies bool
 	sessionCookie string
 	loginLimit    *rate.Limiter
+	// operations holds the validated routes, behind the checks of boundary.
+	operations http.Handler
 }
 
 type requestContextKey struct{}
@@ -50,12 +54,13 @@ type requestState struct {
 }
 
 // NewAPI accepts a nil client: then every operation that needs the bot controller fails with controller_not_configured.
-func NewAPI(ctx context.Context, service *auth.Service, repository *store.Store, client *controller.Client, logger *slog.Logger, publicOrigin string) (http.Handler, error) {
+// Without an assistant, questions fail with assistant_not_configured.
+func NewAPI(ctx context.Context, service *auth.Service, repository *store.Store, client *controller.Client, helper *assistant.Assistant, logger *slog.Logger, publicOrigin string) (http.Handler, error) {
 	if service == nil || repository == nil || logger == nil || publicOrigin == "" {
 		return nil, errors.New("invalid API dependencies")
 	}
 	s := &api{
-		auth: service, store: repository, controller: client, logger: logger, publicOrigin: publicOrigin,
+		auth: service, store: repository, controller: client, assistant: helper, logger: logger, publicOrigin: publicOrigin,
 		secureCookies: strings.HasPrefix(publicOrigin, "https://"),
 		sessionCookie: "lc_session",
 		loginLimit:    rate.NewLimiter(2, 20),
@@ -74,7 +79,7 @@ func NewAPI(ctx context.Context, service *auth.Service, repository *store.Store,
 	badRequest := func(w http.ResponseWriter, _ *http.Request, _ error) {
 		s.problem(w, http.StatusBadRequest, "invalid_request")
 	}
-	strict := contract.NewStrictHandlerWithOptions(s, []contract.StrictMiddlewareFunc{s.authorize}, contract.StrictHTTPServerOptions{
+	strict := contract.NewStrictHandlerWithOptions(s, []contract.StrictMiddlewareFunc{s.allowLongAnswers, s.authorize}, contract.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: badRequest,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			var rejected apiError
@@ -116,7 +121,8 @@ func NewAPI(ctx context.Context, service *auth.Service, repository *store.Store,
 			}
 		},
 	})
-	return s.boundary(validate(mux)), nil
+	s.operations = validate(mux)
+	return s.boundary(s.operations), nil
 }
 
 func (s *api) boundary(next http.Handler) http.Handler {
@@ -295,6 +301,8 @@ func readBody(w http.ResponseWriter, r *http.Request) int {
 	limit := int64(maxJSONBodySize)
 	if strings.HasPrefix(r.URL.Path, journalPath) {
 		limit = maxJournalBodySize
+	} else if r.URL.Path == assistantQuestionPath {
+		limit = maxQuestionBodySize
 	}
 	return readJSONBody(w, r, limit, unambiguousJSON)
 }

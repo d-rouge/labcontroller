@@ -407,6 +407,59 @@ export const zMarketList = z.object({
     items: z.array(zMarket)
 });
 
+export const zAssistantStatus = z.object({
+    enabled: z.boolean(),
+    provider: z.string().optional(),
+    model: z.string().optional(),
+    dailyQuestions: z.int().gte(1).optional(),
+    remainingQuestions: z.int().gte(0).optional()
+});
+
+export const zAssistantExchange = z.object({
+    question: z.string().min(1).max(2000),
+    answer: z.string().min(1).max(8000)
+});
+
+export const zAssistantQuestion = z.object({
+    question: z.string().min(1).max(2000).regex(/\S/),
+    history: z.array(zAssistantExchange).max(6),
+    includeJournal: z.boolean()
+});
+
+export const zAssistantSourceKind = z.enum([
+    'portfolio',
+    'analysis',
+    'bots',
+    'trades',
+    'journal',
+    'journalEntry'
+]);
+
+/**
+ * One read of the panel's data, with the filters that were used.
+ */
+export const zAssistantSource = z.object({
+    number: z.int().gte(1),
+    kind: zAssistantSourceKind,
+    readAt: z.iso.datetime(),
+    mode: zBotMode.optional(),
+    period: zAnalysisPeriod.optional(),
+    botId: zResourceId.optional(),
+    botName: z.string().optional(),
+    entryId: zResourceId.optional(),
+    entryTitle: z.string().optional(),
+    text: z.string().optional(),
+    tag: z.string().optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional()
+});
+
+export const zAssistantAnswer = z.object({
+    answer: z.string(),
+    sources: z.array(zAssistantSource),
+    remainingQuestions: z.int().gte(0)
+});
+
 export const zProblem = z.object({
     type: z.string(),
     title: z.string(),
@@ -603,6 +656,18 @@ export const zGetAnalysisQuery = z.object({
  * The analysis.
  */
 export const zGetAnalysisResponse = zAnalysis;
+
+/**
+ * State of the assistant.
+ */
+export const zGetAssistantResponse = zAssistantStatus;
+
+export const zAskAssistantBody = zAssistantQuestion;
+
+/**
+ * The answer and the data it is based on.
+ */
+export const zAskAssistantResponse = zAssistantAnswer;
 
 export const zListAccountsQuery = z.object({
     limit: z.int().gte(1).lte(100).optional().default(50),

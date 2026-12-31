@@ -550,6 +550,73 @@ export type MarketList = {
     items: Array<Market>;
 };
 
+export type AssistantStatus = {
+    /**
+     * False until whoever installs the panel configures an AI service. The other fields are then absent.
+     */
+    enabled: boolean;
+    /**
+     * Company that receives the questions and the data.
+     */
+    provider?: string;
+    model?: string;
+    /**
+     * Questions each account can ask per day in UTC.
+     */
+    dailyQuestions?: number;
+    remainingQuestions?: number;
+};
+
+export type AssistantExchange = {
+    question: string;
+    answer: string;
+};
+
+export type AssistantQuestion = {
+    question: string;
+    /**
+     * Earlier exchanges of the same conversation, oldest first.
+     */
+    history: Array<AssistantExchange>;
+    /**
+     * Whether the assistant may read the journal notes of the caller for this question.
+     */
+    includeJournal: boolean;
+};
+
+export type AssistantAnswer = {
+    /**
+     * Plain text. A number in square brackets, such as [2], refers to the source with that number.
+     */
+    answer: string;
+    /**
+     * Everything that was read to answer, as recorded by the server and not as reported by the AI service.
+     */
+    sources: Array<AssistantSource>;
+    remainingQuestions: number;
+};
+
+/**
+ * One read of the panel's data, with the filters that were used.
+ */
+export type AssistantSource = {
+    number: number;
+    kind: AssistantSourceKind;
+    readAt: string;
+    mode?: BotMode;
+    period?: AnalysisPeriod;
+    botId?: ResourceId;
+    botName?: string;
+    entryId?: ResourceId;
+    entryTitle?: string;
+    text?: string;
+    tag?: string;
+    from?: string;
+    to?: string;
+};
+
+export type AssistantSourceKind = 'portfolio' | 'analysis' | 'bots' | 'trades' | 'journal' | 'journalEntry';
+
 export type Problem = {
     type: string;
     title: string;
@@ -1628,6 +1695,116 @@ export type GetAnalysisResponses = {
 };
 
 export type GetAnalysisResponse = GetAnalysisResponses[keyof GetAnalysisResponses];
+
+export type GetAssistantData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant';
+};
+
+export type GetAssistantErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetAssistantError = GetAssistantErrors[keyof GetAssistantErrors];
+
+export type GetAssistantResponses = {
+    /**
+     * State of the assistant.
+     */
+    200: AssistantStatus;
+};
+
+export type GetAssistantResponse = GetAssistantResponses[keyof GetAssistantResponses];
+
+export type AskAssistantData = {
+    body: AssistantQuestion;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/questions';
+};
+
+export type AskAssistantErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    429: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    504: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type AskAssistantError = AskAssistantErrors[keyof AskAssistantErrors];
+
+export type AskAssistantResponses = {
+    /**
+     * The answer and the data it is based on.
+     */
+    200: AssistantAnswer;
+};
+
+export type AskAssistantResponse = AskAssistantResponses[keyof AskAssistantResponses];
 
 export type ListAccountsData = {
     body?: never;

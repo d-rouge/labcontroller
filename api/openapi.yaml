@@ -5,7 +5,7 @@ info:
   description: |
     All operations require a valid session and an active local account by default.
     The public operation is password sign-in.
-    Operations on bots, journal notes and accounts also require a permission granted by the account role.
+    Operations on bots, journal notes, the assistant and accounts also require a permission granted by the account role.
     The development environment account has no role, so those operations return 403 for it.
     Every response under /api uses Cache-Control no-store.
 security:
@@ -450,6 +450,56 @@ paths:
         '422': {$ref: '#/components/responses/Problem'}
         '502': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/assistant:
+    get:
+      operationId: getAssistant
+      summary: Tell whether the assistant can be used and how many questions the signed-in account has left today
+      responses:
+        '200':
+          description: State of the assistant.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssistantStatus'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/assistant/questions:
+    post:
+      operationId: askAssistant
+      summary: Ask the assistant about the data of the signed-in account
+      description: |
+        Requires the configured browser origin. Accepts at most 256 KiB of JSON. Can take up to two minutes.
+        The question, the history and the data read to answer are sent to the external AI service named by getAssistant.
+        The assistant reads through the same operations and permissions as the caller, and only reads. Nothing is stored.
+        Not idempotent: every accepted question counts toward the daily limit and has a cost, so clients must not retry it automatically.
+        Fails with 409 and assistant_busy while another question of the account is running, and with 429 and assistant_daily_limit or
+        rate_limited when no question can be accepted. A 502 has the code assistant_refused or assistant_incomplete.
+        A 503 has the code assistant_not_configured or assistant_unavailable. A 504 has the code assistant_timeout.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AssistantQuestion'}
+      responses:
+        '200':
+          description: The answer and the data it is based on.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssistantAnswer'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        '504': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
   /api/accounts:
     get:
@@ -1294,6 +1344,68 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/Market'}
+    AssistantStatus:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: {type: boolean, description: False until whoever installs the panel configures an AI service. The other fields are then absent.}
+        provider: {type: string, description: Company that receives the questions and the data.}
+        model: {type: string}
+        dailyQuestions: {type: integer, minimum: 1, description: Questions each account can ask per day in UTC.}
+        remainingQuestions: {type: integer, minimum: 0}
+    AssistantExchange:
+      type: object
+      additionalProperties: false
+      required: [question, answer]
+      properties:
+        question: {type: string, minLength: 1, maxLength: 2000}
+        answer: {type: string, minLength: 1, maxLength: 8000}
+    AssistantQuestion:
+      type: object
+      additionalProperties: false
+      required: [question, history, includeJournal]
+      properties:
+        question: {type: string, minLength: 1, maxLength: 2000, pattern: '\S'}
+        history:
+          type: array
+          maxItems: 6
+          description: Earlier exchanges of the same conversation, oldest first.
+          items: {$ref: '#/components/schemas/AssistantExchange'}
+        includeJournal: {type: boolean, description: Whether the assistant may read the journal notes of the caller for this question.}
+    AssistantAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer, sources, remainingQuestions]
+      properties:
+        answer: {type: string, description: 'Plain text. A number in square brackets, such as [2], refers to the source with that number.'}
+        sources:
+          type: array
+          description: Everything that was read to answer, as recorded by the server and not as reported by the AI service.
+          items: {$ref: '#/components/schemas/AssistantSource'}
+        remainingQuestions: {type: integer, minimum: 0}
+    AssistantSource:
+      type: object
+      additionalProperties: false
+      required: [number, kind, readAt]
+      description: One read of the panel's data, with the filters that were used.
+      properties:
+        number: {type: integer, minimum: 1}
+        kind: {$ref: '#/components/schemas/AssistantSourceKind'}
+        readAt: {type: string, format: date-time}
+        mode: {$ref: '#/components/schemas/BotMode'}
+        period: {$ref: '#/components/schemas/AnalysisPeriod'}
+        botId: {$ref: '#/components/schemas/ResourceId'}
+        botName: {type: string}
+        entryId: {$ref: '#/components/schemas/ResourceId'}
+        entryTitle: {type: string}
+        text: {type: string}
+        tag: {type: string}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+    AssistantSourceKind:
+      type: string
+      enum: [portfolio, analysis, bots, trades, journal, journalEntry]
     Problem:
       type: object
       additionalProperties: false

@@ -18,6 +18,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/d-rouge/labcontroller/internal/assistant"
+	"github.com/d-rouge/labcontroller/internal/assistant/assistanttest"
+	"github.com/d-rouge/labcontroller/internal/assistant/claude"
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/contract"
 	"github.com/d-rouge/labcontroller/internal/controller"
@@ -36,6 +39,7 @@ type harness struct {
 	repo       *store.Store
 	controller *controllertest.Fake
 	server     *httptest.Server
+	helper     *assistanttest.Fake
 }
 
 func setup(t *testing.T) harness {
@@ -110,17 +114,42 @@ func setup(t *testing.T) harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return harness{handler: newAuthHandler(t, repository, nil, client), db: db, repo: repository, controller: fake, server: server}
+	helper := assistanttest.New()
+	service := httptest.NewServer(helper)
+	t.Cleanup(service.Close)
+	return harness{
+		handler: newHandler(t, repository, nil, client, newAssistant(t, service.URL)), db: db, repo: repository,
+		controller: fake, server: server, helper: helper,
+	}
+}
+
+// newAssistant accepts few questions per day, so that a test can use them up.
+func newAssistant(t *testing.T, address string) *assistant.Assistant {
+	t.Helper()
+	provider, err := claude.New(address, assistanttest.Key, claude.DefaultModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper, err := assistant.New(provider, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return helper
 }
 
 func newAuthHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount, client *controller.Client) http.Handler {
+	t.Helper()
+	return newHandler(t, repository, environment, client, nil)
+}
+
+func newHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount, client *controller.Client, helper *assistant.Assistant) http.Handler {
 	t.Helper()
 	ctx := t.Context()
 	service, err := auth.NewService(repository, time.Minute, time.Hour, environment)
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := NewAPI(ctx, service, repository, client, slog.New(slog.NewTextHandler(io.Discard, nil)), testOrigin)
+	api, err := NewAPI(ctx, service, repository, client, helper, slog.New(slog.NewTextHandler(io.Discard, nil)), testOrigin)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -54,12 +54,14 @@ const (
 	ManageAccounts
 	ManageJournal
 	ViewPortfolio
+	// UseAssistant does not extend what an account can read: each read needs its own permission.
+	UseAssistant
 )
 
 // Can denies unknown roles and permissions.
 func (s Session) Can(permission Permission) bool {
 	switch permission {
-	case ManageBots, ManageJournal, ViewPortfolio:
+	case ManageBots, ManageJournal, ViewPortfolio, UseAssistant:
 		return s.Role == store.RoleUser || s.Role == store.RoleAdmin
 	case ManageAccounts:
 		return s.Role == store.RoleAdmin

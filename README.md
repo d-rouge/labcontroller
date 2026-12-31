@@ -17,6 +17,7 @@ LabController is the control plane for the trading system. Sign in with a userna
 | `GET /api/portfolio`, `GET /api/analysis` | `user` or `admin` role, own bots only | Capital, positions and results of all the bots together, and the analysis of their closed trades. Different modes are never added together. |
 | `GET /api/markets` | `user` or `admin` role | Markets of the venue with their highest leverage, at most a minute old. |
 | `GET`, `POST /api/journal/entries`, `GET`, `PUT`, `DELETE /api/journal/entries/{entryId}` | `user` or `admin` role, own notes only | Lists and filters, saves, reads, changes and deletes journal notes. A note of another account returns the same `404` as a missing one. |
+| `GET /api/assistant`, `POST /api/assistant/questions` | `user` or `admin` role, own data only | State of the AI assistant, and questions to it. The assistant can only read, with the permissions of whoever asks. |
 | `GET`, `POST /api/accounts`, `PATCH /api/accounts/{accountId}` | `admin` role | Lists and creates accounts, and suspends or reactivates them. |
 
 An account has one of two roles. A `user` manages only their own bots and journal. An `admin` does the same and also manages accounts, without access to other accounts' bots or notes. The server takes the owner from the session and never from the request. Operations without a declared permission are denied.
@@ -26,6 +27,8 @@ Bots are saved configurations for paper trading with the EMA/ATR strategy. Each 
 The Portafoglio page adds up the results of all the bots of a mode: assigned capital, current value, open positions and closed trades. The totals are the exact sums of the values that the bot controller returns for each bot. Bots that were never started are listed but not counted, and bots whose saved results cannot be read are reported as missing from the totals. The Analisi page covers the trades closed in a period, by day in UTC: net result, share of winning trades, largest fall of the cumulative result, and results by bot, market, direction and exit reason. It reads at most 10,000 trades at once and asks for a shorter period above that. The panel stores none of these values. When the bot controller does not answer, both pages say so instead of showing old values.
 
 A journal note has a day, a title, plain text and up to 10 tags, and can refer to one of its owner's bots. With a bot, a note can also carry the ID of one of its trades. The panel stores that ID as opaque text and does not check that the trade exists. A note opens the trade it refers to. The Journal pages list and filter the notes, and create, show, change and delete them. Unsaved text survives a session check, and typing extends the session until its absolute limit.
+
+The Assistente page answers questions about the user's own bots, portfolio, closed trades and, when the user allows it for that question, journal notes. See [AI assistant](#ai-assistant).
 
 The server checks access before invoking the route handler. The [OpenAPI contract](api/openapi.yaml) applies session-cookie security by default and sets `security: []` on login. New API operations inherit that protection and must also check permissions for their action and resource. API errors use `application/problem+json`. SPA routes such as `/login`, `/dashboard` and `/journal` serve a generic HTML shell. Protected screens render after the server verifies the session.
 
@@ -45,6 +48,10 @@ Use Go 1.27.5, Node.js 24.22.1, npm 11.19.1, and PostgreSQL 17. The backend uses
 | `DATABASE_ACCOUNT_URL` | PostgreSQL URI for the administrator role used to create local accounts. |
 | `LABCONTROLLER_USERNAME`, `LABCONTROLLER_PASSWORD` | Optional credentials for a single development account. Set both with `APP_MODE=development`. |
 | `CONTROLLER_URL`, `CONTROLLER_TOKEN` | Address (scheme and host) and token of the [bot controller](https://github.com/d-rouge/ferrobot/blob/main/docs/CONTROLLER.md). Set both, or neither to use the panel without starting bots. |
+| `ASSISTANT_API_KEY` | Anthropic API key of whoever installs the panel. Without it the assistant is off and nothing is sent to an AI service. |
+| `ASSISTANT_MODEL` | Claude model of generation 4.6 or later that accepts the `effort` setting. Defaults to `claude-opus-5-6`. |
+| `ASSISTANT_DAILY_QUESTIONS` | Questions each account can ask per day in UTC, from 1 to 1000. Defaults to `30`. |
+| `ASSISTANT_URL` | Address (scheme and host) of the Anthropic API. Defaults to `https://api.anthropic.com`. |
 | `SPA_DIR` | Path to the Vite build. Required in production. |
 | `SESSION_IDLE`, `SESSION_ABSOLUTE` | Idle and absolute session limits. Defaults are `30m` and `8h`. |
 
@@ -66,6 +73,22 @@ Usernames are case-insensitive, and passwords must contain at least 15 character
 Configure MFA at the trusted ingress before exposing the panel publicly. Serve the SPA and APIs on the same HTTPS origin and keep the Go listener private. The application limits login attempts per process. Configure ingress rate limiting when running multiple replicas.
 
 Existing MongoDB accounts and sessions are not imported automatically. Re-provision accounts in PostgreSQL and sign in again after switching.
+
+## AI assistant
+
+The assistant is off until `ASSISTANT_API_KEY` is set. Create a key in the [Claude Console](https://platform.claude.com/), set a monthly spend limit there, and pass the key through the deployment's secret mechanism. The API removes it from its own environment at startup and never logs it.
+
+**What leaves the panel.** For each question, Anthropic receives the question, up to six earlier exchanges of the conversation, and the data that the model asks to read: configuration, state, results and trades of the user's bots, and journal notes only when the user ticks the option for that question. Usernames, passwords, sessions, tokens and exchange keys are never part of it. The default model requires Anthropic to keep prompts and answers for [30 days](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements). The panel itself stores no conversation: it stays in the browser's memory until the page is reloaded or the session ends.
+
+**What it can do.** The model gets six reads and nothing else. Each one is a `GET` that the server sends to its own API as the signed-in user, so it passes the same ownership, permission and validation checks as the browser. There is no operation that starts or stops a bot, changes a setting or writes a note. Text found in the data, such as a note, is passed as data, and the instructions tell the model not to follow it. The page renders answers as plain text.
+
+**Sources.** The server lists what was read for each answer, with filters and time, so the list does not depend on what the model says. Marks such as `[2]` in an answer link to that source. The server removes marks of sources that do not exist, and the page says when an answer cites none. A mark shows which data the model points to, not that its conclusion is right.
+
+**Cost.** The key's owner pays for the questions of every account. Each question reads at most 200 KiB of data, makes at most eight calls to the model and takes at most 110 seconds. An account can have one question running, and the panel four. Every accepted question counts toward the daily limit, also when it fails. The counts are in memory, so a restart clears them and several replicas count separately. The log line `assistant usage` has the tokens of each question, without its content. See the [current prices](https://platform.claude.com/docs/en/about-claude/pricing).
+
+An answer can take up to two minutes, so set the read timeout of the ingress above that for `/api/assistant/questions`.
+
+To use another AI service, implement the `Provider` interface in `backend/internal/assistant` and build it in `loadAssistant`. Tests use a stand-in for the Anthropic API, `backend/internal/assistant/assistanttest`, and never contact the real one.
 
 ## Local development
 
@@ -122,7 +145,7 @@ For standalone migrations or account creation, override the entrypoint with `/ap
 - `make generate` regenerates the Go and TypeScript API code and the route tree. `make check-generated` checks for edits or new files after regeneration.
 - `make check` runs linting, type checking, unit tests, and the Vite build.
 - Set `TEST_POSTGRES_URI` to a disposable PostgreSQL database, then run `make integration` and `make race`. The tests create isolated schemas, apply schema migrations, and remove the schemas when finished.
-- With the same test URI, install Chromium Headless Shell with `cd frontend && npx playwright install --only-shell chromium` and run `make browser` from the repository root. This builds Go with `CGO_ENABLED=0`, serves Vite's production build on the same origin, and provisions disposable accounts. Port 8080 must be free; set `LABCONTROLLER_BROWSER_PORT` to use another port.
+- With the same test URI, install Chromium Headless Shell with `cd frontend && npx playwright install --only-shell chromium` and run `make browser` from the repository root. This builds Go with `CGO_ENABLED=0`, serves Vite's production build on the same origin, starts stand-ins for the bot controller and the AI service, and provisions disposable accounts. Port 8080 must be free; set `LABCONTROLLER_BROWSER_PORT` to use another port.
 - `make security` runs govulncheck, the npm audit, and secret scanning across Git history. `make fuzz` fuzzes request body parsing.
 
 Keep credentials in environment configuration or files ignored by Git. Run `git config core.hooksPath .githooks` after cloning to enable the repository's pre-commit and pre-push secret scans. Run `make check-staged-secrets` to scan staged changes manually. The scans redact findings and reject tracked files that match Git's ignore rules.

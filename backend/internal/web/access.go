@@ -44,6 +44,8 @@ var permissions = map[string]auth.Permission{
 	"GetJournalEntry":    auth.ManageJournal,
 	"UpdateJournalEntry": auth.ManageJournal,
 	"DeleteJournalEntry": auth.ManageJournal,
+	"GetAssistant":       auth.UseAssistant,
+	"AskAssistant":       auth.UseAssistant,
 	"ListAccounts":       auth.ManageAccounts,
 	"CreateAccount":      auth.ManageAccounts,
 	"UpdateAccount":      auth.ManageAccounts,

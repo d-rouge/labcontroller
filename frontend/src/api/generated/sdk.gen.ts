@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetAnalysisData, GetAnalysisErrors, GetAnalysisResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
+import type { AskAssistantData, AskAssistantErrors, AskAssistantResponses, CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetAnalysisData, GetAnalysisErrors, GetAnalysisResponses, GetAssistantData, GetAssistantErrors, GetAssistantResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -336,6 +336,45 @@ export const getAnalysis = <ThrowOnError extends boolean = false>(options: Optio
         }],
     url: '/api/analysis',
     ...options
+});
+
+/**
+ * Tell whether the assistant can be used and how many questions the signed-in account has left today
+ */
+export const getAssistant = <ThrowOnError extends boolean = false>(options?: Options<GetAssistantData, ThrowOnError>): RequestResult<GetAssistantResponses, GetAssistantErrors, ThrowOnError> => (options?.client ?? client).get<GetAssistantResponses, GetAssistantErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/assistant',
+    ...options
+});
+
+/**
+ * Ask the assistant about the data of the signed-in account
+ *
+ * Requires the configured browser origin. Accepts at most 256 KiB of JSON. Can take up to two minutes.
+ * The question, the history and the data read to answer are sent to the external AI service named by getAssistant.
+ * The assistant reads through the same operations and permissions as the caller, and only reads. Nothing is stored.
+ * Not idempotent: every accepted question counts toward the daily limit and has a cost, so clients must not retry it automatically.
+ * Fails with 409 and assistant_busy while another question of the account is running, and with 429 and assistant_daily_limit or
+ * rate_limited when no question can be accepted. A 502 has the code assistant_refused or assistant_incomplete.
+ * A 503 has the code assistant_not_configured or assistant_unavailable. A 504 has the code assistant_timeout.
+ *
+ */
+export const askAssistant = <ThrowOnError extends boolean = false>(options: Options<AskAssistantData, ThrowOnError>): RequestResult<AskAssistantResponses, AskAssistantErrors, ThrowOnError> => (options.client ?? client).post<AskAssistantResponses, AskAssistantErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/assistant/questions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

@@ -12,10 +12,12 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/d-rouge/labcontroller/internal/assistant"
 )
 
 // browserSections are the areas of the SPA whose paths, at any depth, load the application.
-var browserSections = []string{"/dashboard", "/bots", "/portfolio", "/analysis", "/journal"}
+var browserSections = []string{"/dashboard", "/bots", "/portfolio", "/analysis", "/journal", "/assistant"}
 
 func browserRoute(target string) bool {
 	if path.Clean(target) != target {
@@ -45,7 +47,11 @@ func Site(api http.Handler, spaDir string) (http.Handler, error) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
-			ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+			limit := 12 * time.Second
+			if r.URL.Path == assistantQuestionPath {
+				limit = assistant.AnswerTimeout + answerMargin
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), limit)
 			defer cancel()
 			api.ServeHTTP(w, r.WithContext(ctx))
 			return
