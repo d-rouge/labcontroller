@@ -51,7 +51,7 @@ func TestAssistantAnswersFromTheUsersData(t *testing.T) {
 	if kinds(answer.Sources) != "portfolio,analysis" || !strings.Contains(answer.Answer, "1014.3 USD [1]") || !strings.Contains(answer.Answer, "[2]") {
 		t.Fatalf("answer: %+v", answer)
 	}
-	if analysis := answer.Sources[1]; analysis.Number != 2 || analysis.ReadAt.IsZero() || *analysis.Mode != contract.Paper || *analysis.Period != contract.All {
+	if analysis := answer.Sources[1]; analysis.Number != 2 || analysis.ReadAt.IsZero() || *analysis.Mode != contract.BotModePaper || *analysis.Period != contract.All {
 		t.Errorf("source: %+v", analysis)
 	}
 	if answer.RemainingQuestions != 4 {

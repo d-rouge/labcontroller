@@ -17,7 +17,7 @@ import (
 )
 
 // browserSections are the areas of the SPA whose paths, at any depth, load the application.
-var browserSections = []string{"/dashboard", "/bots", "/portfolio", "/analysis", "/journal", "/assistant"}
+var browserSections = []string{"/dashboard", "/bots", "/portfolio", "/analysis", "/journal", "/exchange-accounts", "/assistant"}
 
 func browserRoute(target string) bool {
 	if path.Clean(target) != target {

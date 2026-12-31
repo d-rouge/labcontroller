@@ -43,9 +43,83 @@ export const zAccountUpdate = z.object({
 });
 
 /**
- * Only simulated trading is available.
+ * paper simulates trades on public prices. testnet sends orders to the test network of an exchange, which uses
+ * test money. Trading with real money is not available.
+ *
  */
-export const zBotMode = z.enum(['paper']);
+export const zBotMode = z.enum(['paper', 'testnet']);
+
+/**
+ * Exchange account of the bot and the key it signs with. Both are references to the bot controller, which checks them at every start.
+ */
+export const zBotExchange = z.object({
+    accountId: zResourceId,
+    keyId: zResourceId
+});
+
+export const zExchangeVenue = z.enum(['hyperliquid']);
+
+/**
+ * Mainnet accounts are not available.
+ */
+export const zExchangeNetwork = z.enum(['testnet']);
+
+/**
+ * Name chosen by the owner, without control characters or surrounding spaces.
+ */
+export const zExchangeLabel = z.string().min(1).max(64).regex(/^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$/);
+
+/**
+ * Public address.
+ */
+export const zExchangeAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+
+export const zNewExchangeAccount = z.object({
+    name: zExchangeLabel,
+    venue: zExchangeVenue,
+    network: zExchangeNetwork,
+    address: zExchangeAddress
+});
+
+export const zNewExchangeKey = z.object({
+    label: zExchangeLabel
+});
+
+export const zExchangeKey = z.object({
+    keyId: zResourceId,
+    label: zExchangeLabel,
+    agentAddress: zExchangeAddress,
+    createdAt: z.iso.datetime(),
+    usedByBot: zResourceId.optional()
+});
+
+export const zExchangeAccount = z.object({
+    accountId: zResourceId,
+    name: zExchangeLabel,
+    venue: zExchangeVenue,
+    network: zExchangeNetwork,
+    address: zExchangeAddress,
+    createdAt: z.iso.datetime(),
+    keys: z.array(zExchangeKey)
+});
+
+export const zExchangeAccountList = z.object({
+    enabled: z.boolean(),
+    items: z.array(zExchangeAccount)
+});
+
+export const zBotAudit = z.object({
+    last: z.object({
+        day: z.iso.date(),
+        verdict: z.enum([
+            'conforme',
+            'conforme_con_rilievi',
+            'non_determinabile',
+            'non_conforme'
+        ]),
+        summary: z.string()
+    }).optional()
+});
 
 export const zTimeframe = z.enum([
     '1m',
@@ -90,6 +164,7 @@ export const zBotRisk = z.object({
 export const zBotSettings = z.object({
     name: z.string().min(1).max(64).regex(/^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$/),
     mode: zBotMode,
+    exchange: zBotExchange.optional(),
     market: z.string().regex(/^[A-Za-z0-9]{1,20}$/),
     capitalUsd: z.string().regex(/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/),
     strategy: zEmaAtrStrategy,
@@ -514,6 +589,11 @@ export const zNewAccountWritable = z.object({
     role: zRole
 });
 
+export const zNewExchangeKeyWritable = z.object({
+    label: zExchangeLabel,
+    secret: z.string().regex(/^(0x)?[0-9a-fA-F]{64}$/)
+});
+
 export const zAssistantChoiceWritable = z.object({
     service: zAssistantService,
     model: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9._:-]*$/),
@@ -534,6 +614,10 @@ export const zAfter = zResourceId;
 export const zBotId = zResourceId;
 
 export const zTradeId2 = zTradeId;
+
+export const zExchangeAccountId = zResourceId;
+
+export const zExchangeKeyId = zResourceId;
 
 export const zAccountId = zResourceId;
 
@@ -677,6 +761,61 @@ export const zGetBotTradePath = z.object({
  * The trade.
  */
 export const zGetBotTradeResponse = zBotTrade;
+
+/**
+ * The accounts, oldest first.
+ */
+export const zListExchangeAccountsResponse = zExchangeAccountList;
+
+export const zCreateExchangeAccountBody = zNewExchangeAccount;
+
+/**
+ * The saved account.
+ */
+export const zCreateExchangeAccountResponse = zExchangeAccount;
+
+export const zDeleteExchangeAccountPath = z.object({
+    exchangeAccountId: zResourceId
+});
+
+/**
+ * Account deleted. The response has no content.
+ */
+export const zDeleteExchangeAccountResponse = z.void();
+
+export const zAddExchangeKeyBody = zNewExchangeKeyWritable;
+
+export const zAddExchangeKeyPath = z.object({
+    exchangeAccountId: zResourceId
+});
+
+/**
+ * The saved key, without its secret.
+ */
+export const zAddExchangeKeyResponse = zExchangeKey;
+
+export const zDeleteExchangeKeyPath = z.object({
+    exchangeAccountId: zResourceId,
+    exchangeKeyId: zResourceId
+});
+
+/**
+ * Key deleted. The response has no content.
+ */
+export const zDeleteExchangeKeyResponse = z.void();
+
+export const zGetBotAuditPath = z.object({
+    botId: zResourceId
+});
+
+/**
+ * The last check, if there is one.
+ */
+export const zGetBotAuditResponse = zBotAudit;
+
+export const zListMarketsQuery = z.object({
+    mode: zBotMode.optional()
+});
 
 /**
  * Markets of the venue.

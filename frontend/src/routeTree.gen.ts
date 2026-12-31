@@ -14,6 +14,7 @@ import { Route as ProtectedRouteImport } from "./routes/_protected"
 import { Route as LoginRouteImport } from "./routes/login"
 import { Route as ProtectedAnalysisRouteImport } from "./routes/_protected.analysis"
 import { Route as ProtectedDashboardRouteImport } from "./routes/_protected.dashboard"
+import { Route as ProtectedExchangeAccountsRouteImport } from "./routes/_protected.exchange-accounts"
 import { Route as ProtectedPortfolioRouteImport } from "./routes/_protected.portfolio"
 import { Route as ProtectedAssistantIndexRouteImport } from "./routes/_protected.assistant.index"
 import { Route as ProtectedAssistantSettingsRouteImport } from "./routes/_protected.assistant.settings"
@@ -51,6 +52,12 @@ const ProtectedDashboardRoute = ProtectedDashboardRouteImport.update({
   path: "/dashboard",
   getParentRoute: () => ProtectedRoute,
 } as any)
+const ProtectedExchangeAccountsRoute =
+  ProtectedExchangeAccountsRouteImport.update({
+    id: "/exchange-accounts",
+    path: "/exchange-accounts",
+    getParentRoute: () => ProtectedRoute,
+  } as any)
 const ProtectedPortfolioRoute = ProtectedPortfolioRouteImport.update({
   id: "/portfolio",
   path: "/portfolio",
@@ -121,6 +128,7 @@ export interface FileRoutesByFullPath {
   "/login": typeof LoginRoute
   "/analysis": typeof ProtectedAnalysisRoute
   "/dashboard": typeof ProtectedDashboardRoute
+  "/exchange-accounts": typeof ProtectedExchangeAccountsRoute
   "/portfolio": typeof ProtectedPortfolioRoute
   "/assistant/settings": typeof ProtectedAssistantSettingsRoute
   "/bots/new": typeof ProtectedBotsNewRoute
@@ -139,6 +147,7 @@ export interface FileRoutesByTo {
   "/login": typeof LoginRoute
   "/analysis": typeof ProtectedAnalysisRoute
   "/dashboard": typeof ProtectedDashboardRoute
+  "/exchange-accounts": typeof ProtectedExchangeAccountsRoute
   "/portfolio": typeof ProtectedPortfolioRoute
   "/assistant/settings": typeof ProtectedAssistantSettingsRoute
   "/bots/new": typeof ProtectedBotsNewRoute
@@ -159,6 +168,7 @@ export interface FileRoutesById {
   "/login": typeof LoginRoute
   "/_protected/analysis": typeof ProtectedAnalysisRoute
   "/_protected/dashboard": typeof ProtectedDashboardRoute
+  "/_protected/exchange-accounts": typeof ProtectedExchangeAccountsRoute
   "/_protected/portfolio": typeof ProtectedPortfolioRoute
   "/_protected/assistant/settings": typeof ProtectedAssistantSettingsRoute
   "/_protected/bots/new": typeof ProtectedBotsNewRoute
@@ -179,6 +189,7 @@ export interface FileRouteTypes {
     | "/login"
     | "/analysis"
     | "/dashboard"
+    | "/exchange-accounts"
     | "/portfolio"
     | "/assistant/settings"
     | "/bots/new"
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | "/login"
     | "/analysis"
     | "/dashboard"
+    | "/exchange-accounts"
     | "/portfolio"
     | "/assistant/settings"
     | "/bots/new"
@@ -216,6 +228,7 @@ export interface FileRouteTypes {
     | "/login"
     | "/_protected/analysis"
     | "/_protected/dashboard"
+    | "/_protected/exchange-accounts"
     | "/_protected/portfolio"
     | "/_protected/assistant/settings"
     | "/_protected/bots/new"
@@ -271,6 +284,13 @@ declare module "@tanstack/react-router" {
       path: "/dashboard"
       fullPath: "/dashboard"
       preLoaderRoute: typeof ProtectedDashboardRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/exchange-accounts": {
+      id: "/_protected/exchange-accounts"
+      path: "/exchange-accounts"
+      fullPath: "/exchange-accounts"
+      preLoaderRoute: typeof ProtectedExchangeAccountsRouteImport
       parentRoute: typeof ProtectedRoute
     }
     "/_protected/portfolio": {
@@ -363,6 +383,7 @@ declare module "@tanstack/react-router" {
 interface ProtectedRouteChildren {
   ProtectedAnalysisRoute: typeof ProtectedAnalysisRoute
   ProtectedDashboardRoute: typeof ProtectedDashboardRoute
+  ProtectedExchangeAccountsRoute: typeof ProtectedExchangeAccountsRoute
   ProtectedPortfolioRoute: typeof ProtectedPortfolioRoute
   ProtectedAssistantSettingsRoute: typeof ProtectedAssistantSettingsRoute
   ProtectedBotsNewRoute: typeof ProtectedBotsNewRoute
@@ -380,6 +401,7 @@ interface ProtectedRouteChildren {
 const ProtectedRouteChildren: ProtectedRouteChildren = {
   ProtectedAnalysisRoute: ProtectedAnalysisRoute,
   ProtectedDashboardRoute: ProtectedDashboardRoute,
+  ProtectedExchangeAccountsRoute: ProtectedExchangeAccountsRoute,
   ProtectedPortfolioRoute: ProtectedPortfolioRoute,
   ProtectedAssistantSettingsRoute: ProtectedAssistantSettingsRoute,
   ProtectedBotsNewRoute: ProtectedBotsNewRoute,

@@ -1,10 +1,10 @@
 import { queryOptions } from "@tanstack/react-query"
-import type { BotRun, BotSettings } from "@/api/generated/types.gen"
+import type { BotMode, BotRun, BotSettings } from "@/api/generated/types.gen"
 import {
-  createBot, getBot, getBotResults, getBotRun, getBotTrade, listBotRuns, listBots, listBotTrades, listMarkets,
+  createBot, getBot, getBotAudit, getBotResults, getBotRun, getBotTrade, listBotRuns, listBots, listBotTrades, listMarkets,
   pauseBot, resumeBot, startBot, stopBot, updateBot,
 } from "@/api/generated/sdk.gen"
-import { zBot, zBotPage, zBotResults, zBotRun, zBotRunList, zBotTrade, zBotTradePage, zMarketList } from "@/api/generated/zod.gen"
+import { zBot, zBotAudit, zBotPage, zBotResults, zBotRun, zBotRunList, zBotTrade, zBotTradePage, zMarketList } from "@/api/generated/zod.gen"
 import { request } from "@/api/http"
 
 const key = (scope: string) => ["bots", scope]
@@ -30,9 +30,9 @@ export function saveBot(settings: BotSettings, saved: { id: string; revision: nu
     : createBot({ body: settings, signal }), zBot, signal)
 }
 
-export const marketsQuery = (scope: string) => queryOptions({
-  queryKey: [...key(scope), "markets"],
-  queryFn: ({ signal }) => request(listMarkets({ signal }), zMarketList, signal),
+export const marketsQuery = (scope: string, mode: BotMode) => queryOptions({
+  queryKey: [...key(scope), "markets", mode],
+  queryFn: ({ signal }) => request(listMarkets({ query: { mode }, signal }), zMarketList, signal),
   staleTime: 60_000,
   meta: { sessionScope: scope },
   retry: false,
@@ -60,6 +60,14 @@ export const botResultsQuery = (scope: string, botId: string) => queryOptions({
   queryKey: [...key(scope), "results", botId],
   queryFn: ({ signal }) => request(getBotResults({ path: { botId }, signal }), zBotResults, signal),
   refetchInterval: 10_000,
+  meta: { sessionScope: scope },
+  retry: false,
+})
+
+export const botAuditQuery = (scope: string, botId: string) => queryOptions({
+  queryKey: [...key(scope), "audit", botId],
+  queryFn: ({ signal }) => request(getBotAudit({ path: { botId }, signal }), zBotAudit, signal),
+  refetchInterval: 10 * 60_000,
   meta: { sessionScope: scope },
   retry: false,
 })

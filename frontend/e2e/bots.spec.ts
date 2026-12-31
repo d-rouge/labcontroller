@@ -32,6 +32,8 @@ test("creates a bot by keyboard and changes its risk limits", async ({ page }) =
   await checkAccessibility(page)
   await page.keyboard.insertText("Trend da tastiera")
   await page.keyboard.press("Tab")
+  await expect(page.getByRole("combobox", { name: "Modalità" })).toBeFocused()
+  await page.keyboard.press("Tab")
   await page.keyboard.insertText("btc")
   await page.keyboard.press("Enter")
 

@@ -51,8 +51,15 @@ func New(address, token string) (*Client, error) {
 }
 
 // BotPath is the path of a bot, or of the bots of an owner when no other segment follows.
-func BotPath(ownerID string, segments ...string) string {
-	target := "/owners/" + url.PathEscape(ownerID) + "/bots"
+func BotPath(ownerID string, segments ...string) string { return ownerPath(ownerID, "bots", segments) }
+
+// AccountPath is the path of an exchange account, or of the accounts of an owner when no other segment follows.
+func AccountPath(ownerID string, segments ...string) string {
+	return ownerPath(ownerID, "accounts", segments)
+}
+
+func ownerPath(ownerID, collection string, segments []string) string {
+	target := "/owners/" + url.PathEscape(ownerID) + "/" + collection
 	for _, segment := range segments {
 		target += "/" + url.PathEscape(segment)
 	}
@@ -67,6 +74,12 @@ func (c *Client) Get(ctx context.Context, target string, out any) error {
 // Post sends a command. A nil body sends none.
 func (c *Client) Post(ctx context.Context, target string, body, out any) error {
 	return c.call(ctx, http.MethodPost, target, body, out)
+}
+
+// Delete removes target.
+func (c *Client) Delete(ctx context.Context, target string) error {
+	var nothing struct{}
+	return c.call(ctx, http.MethodDelete, target, nil, &nothing)
 }
 
 func (c *Client) call(ctx context.Context, method, target string, body, out any) error {

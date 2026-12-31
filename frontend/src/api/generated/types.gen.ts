@@ -63,9 +63,93 @@ export type AccountUpdate = {
 };
 
 /**
- * Only simulated trading is available.
+ * paper simulates trades on public prices. testnet sends orders to the test network of an exchange, which uses
+ * test money. Trading with real money is not available.
+ *
  */
-export type BotMode = 'paper';
+export type BotMode = 'paper' | 'testnet';
+
+/**
+ * Exchange account of the bot and the key it signs with. Both are references to the bot controller, which checks them at every start.
+ */
+export type BotExchange = {
+    accountId: ResourceId;
+    keyId: ResourceId;
+};
+
+export type ExchangeVenue = 'hyperliquid';
+
+/**
+ * Mainnet accounts are not available.
+ */
+export type ExchangeNetwork = 'testnet';
+
+/**
+ * Name chosen by the owner, without control characters or surrounding spaces.
+ */
+export type ExchangeLabel = string;
+
+/**
+ * Public address.
+ */
+export type ExchangeAddress = string;
+
+export type NewExchangeAccount = {
+    name: ExchangeLabel;
+    venue: ExchangeVenue;
+    network: ExchangeNetwork;
+    address: ExchangeAddress;
+};
+
+export type ExchangeAccount = {
+    accountId: ResourceId;
+    name: ExchangeLabel;
+    venue: ExchangeVenue;
+    network: ExchangeNetwork;
+    address: ExchangeAddress;
+    createdAt: string;
+    keys: Array<ExchangeKey>;
+};
+
+export type ExchangeAccountList = {
+    /**
+     * Whether the bot controller can run exchange bots. Without its secrets it runs paper bots only.
+     */
+    enabled: boolean;
+    items: Array<ExchangeAccount>;
+};
+
+export type NewExchangeKey = {
+    label: ExchangeLabel;
+};
+
+export type ExchangeKey = {
+    keyId: ResourceId;
+    label: ExchangeLabel;
+    /**
+     * Public address of the API wallet.
+     */
+    agentAddress: ExchangeAddress;
+    createdAt: string;
+    /**
+     * The active bot that signs with this key.
+     */
+    usedByBot?: ResourceId;
+};
+
+export type BotAudit = {
+    last?: {
+        /**
+         * The day that was checked in UTC.
+         */
+        day: string;
+        /**
+         * conforme means that the records match those of the exchange.
+         */
+        verdict: 'conforme' | 'conforme_con_rilievi' | 'non_determinabile' | 'non_conforme';
+        summary: string;
+    };
+};
 
 export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d';
 
@@ -126,6 +210,10 @@ export type BotSettings = {
      */
     name: string;
     mode: BotMode;
+    /**
+     * Required for testnet and refused for paper, otherwise the request fails with the code invalid_exchange.
+     */
+    exchange?: BotExchange;
     /**
      * Market symbol, such as BTC. The server does not check that a venue lists it.
      */
@@ -688,6 +776,14 @@ export type NewAccountWritable = {
     role: Role;
 };
 
+export type NewExchangeKeyWritable = {
+    label: ExchangeLabel;
+    /**
+     * Private key of an API wallet, in hexadecimal.
+     */
+    secret: string;
+};
+
 export type AssistantChoiceWritable = {
     service: AssistantService;
     model: string;
@@ -711,6 +807,10 @@ export type After = ResourceId;
 export type BotId = ResourceId;
 
 export type TradeId2 = TradeId;
+
+export type ExchangeAccountId = ResourceId;
+
+export type ExchangeKeyId = ResourceId;
 
 export type AccountId = ResourceId;
 
@@ -1587,10 +1687,358 @@ export type GetBotTradeResponses = {
 
 export type GetBotTradeResponse = GetBotTradeResponses[keyof GetBotTradeResponses];
 
-export type ListMarketsData = {
+export type ListExchangeAccountsData = {
     body?: never;
     path?: never;
     query?: never;
+    url: '/api/exchange-accounts';
+};
+
+export type ListExchangeAccountsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ListExchangeAccountsError = ListExchangeAccountsErrors[keyof ListExchangeAccountsErrors];
+
+export type ListExchangeAccountsResponses = {
+    /**
+     * The accounts, oldest first.
+     */
+    200: ExchangeAccountList;
+};
+
+export type ListExchangeAccountsResponse = ListExchangeAccountsResponses[keyof ListExchangeAccountsResponses];
+
+export type CreateExchangeAccountData = {
+    body: NewExchangeAccount;
+    path?: never;
+    query?: never;
+    url: '/api/exchange-accounts';
+};
+
+export type CreateExchangeAccountErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type CreateExchangeAccountError = CreateExchangeAccountErrors[keyof CreateExchangeAccountErrors];
+
+export type CreateExchangeAccountResponses = {
+    /**
+     * The saved account.
+     */
+    201: ExchangeAccount;
+};
+
+export type CreateExchangeAccountResponse = CreateExchangeAccountResponses[keyof CreateExchangeAccountResponses];
+
+export type DeleteExchangeAccountData = {
+    body?: never;
+    path: {
+        exchangeAccountId: ResourceId;
+    };
+    query?: never;
+    url: '/api/exchange-accounts/{exchangeAccountId}';
+};
+
+export type DeleteExchangeAccountErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type DeleteExchangeAccountError = DeleteExchangeAccountErrors[keyof DeleteExchangeAccountErrors];
+
+export type DeleteExchangeAccountResponses = {
+    /**
+     * Account deleted. The response has no content.
+     */
+    204: void;
+};
+
+export type DeleteExchangeAccountResponse = DeleteExchangeAccountResponses[keyof DeleteExchangeAccountResponses];
+
+export type AddExchangeKeyData = {
+    body: NewExchangeKeyWritable;
+    path: {
+        exchangeAccountId: ResourceId;
+    };
+    query?: never;
+    url: '/api/exchange-accounts/{exchangeAccountId}/keys';
+};
+
+export type AddExchangeKeyErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type AddExchangeKeyError = AddExchangeKeyErrors[keyof AddExchangeKeyErrors];
+
+export type AddExchangeKeyResponses = {
+    /**
+     * The saved key, without its secret.
+     */
+    201: ExchangeKey;
+};
+
+export type AddExchangeKeyResponse = AddExchangeKeyResponses[keyof AddExchangeKeyResponses];
+
+export type DeleteExchangeKeyData = {
+    body?: never;
+    path: {
+        exchangeAccountId: ResourceId;
+        exchangeKeyId: ResourceId;
+    };
+    query?: never;
+    url: '/api/exchange-accounts/{exchangeAccountId}/keys/{exchangeKeyId}';
+};
+
+export type DeleteExchangeKeyErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type DeleteExchangeKeyError = DeleteExchangeKeyErrors[keyof DeleteExchangeKeyErrors];
+
+export type DeleteExchangeKeyResponses = {
+    /**
+     * Key deleted. The response has no content.
+     */
+    204: void;
+};
+
+export type DeleteExchangeKeyResponse = DeleteExchangeKeyResponses[keyof DeleteExchangeKeyResponses];
+
+export type GetBotAuditData = {
+    body?: never;
+    path: {
+        botId: ResourceId;
+    };
+    query?: never;
+    url: '/api/bots/{botId}/audit';
+};
+
+export type GetBotAuditErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetBotAuditError = GetBotAuditErrors[keyof GetBotAuditErrors];
+
+export type GetBotAuditResponses = {
+    /**
+     * The last check, if there is one.
+     */
+    200: BotAudit;
+};
+
+export type GetBotAuditResponse = GetBotAuditResponses[keyof GetBotAuditResponses];
+
+export type ListMarketsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Mode of the bot. Paper bots use Lighter, testnet bots Hyperliquid testnet.
+         */
+        mode?: BotMode;
+    };
     url: '/api/markets';
 };
 

@@ -101,15 +101,42 @@ func (e AssistantSourceKind) Valid() bool {
 	}
 }
 
+// Defines values for BotAuditLastVerdict.
+const (
+	Conforme           BotAuditLastVerdict = "conforme"
+	ConformeConRilievi BotAuditLastVerdict = "conforme_con_rilievi"
+	NonConforme        BotAuditLastVerdict = "non_conforme"
+	NonDeterminabile   BotAuditLastVerdict = "non_determinabile"
+)
+
+// Valid indicates whether the value is a known member of the BotAuditLastVerdict enum.
+func (e BotAuditLastVerdict) Valid() bool {
+	switch e {
+	case Conforme:
+		return true
+	case ConformeConRilievi:
+		return true
+	case NonConforme:
+		return true
+	case NonDeterminabile:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotMode.
 const (
-	Paper BotMode = "paper"
+	BotModePaper   BotMode = "paper"
+	BotModeTestnet BotMode = "testnet"
 )
 
 // Valid indicates whether the value is a known member of the BotMode enum.
 func (e BotMode) Valid() bool {
 	switch e {
-	case Paper:
+	case BotModePaper:
+		return true
+	case BotModeTestnet:
 		return true
 	default:
 		return false
@@ -182,6 +209,36 @@ const (
 func (e EmaAtrStrategyKind) Valid() bool {
 	switch e {
 	case EmaAtrPullback:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExchangeNetwork.
+const (
+	ExchangeNetworkTestnet ExchangeNetwork = "testnet"
+)
+
+// Valid indicates whether the value is a known member of the ExchangeNetwork enum.
+func (e ExchangeNetwork) Valid() bool {
+	switch e {
+	case ExchangeNetworkTestnet:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExchangeVenue.
+const (
+	Hyperliquid ExchangeVenue = "hyperliquid"
+)
+
+// Valid indicates whether the value is a known member of the ExchangeVenue enum.
+func (e ExchangeVenue) Valid() bool {
+	switch e {
+	case Hyperliquid:
 		return true
 	default:
 		return false
@@ -328,7 +385,8 @@ type Analysis struct {
 	// From First day in UTC. Absent when the period is all.
 	From *openapi_types.Date `json:"from,omitempty"`
 
-	// Mode Only simulated trading is available.
+	// Mode paper simulates trades on public prices. testnet sends orders to the test network of an exchange, which uses
+	// test money. Trading with real money is not available.
 	Mode   BotMode        `json:"mode"`
 	Period AnalysisPeriod `json:"period"`
 
@@ -498,7 +556,8 @@ type AssistantSource struct {
 	From       *openapi_types.Date `json:"from,omitempty"`
 	Kind       AssistantSourceKind `json:"kind"`
 
-	// Mode Only simulated trading is available.
+	// Mode paper simulates trades on public prices. testnet sends orders to the test network of an exchange, which uses
+	// test money. Trading with real money is not available.
 	Mode   *BotMode            `json:"mode,omitempty"`
 	Number int                 `json:"number"`
 	Period *AnalysisPeriod     `json:"period,omitempty"`
@@ -537,7 +596,32 @@ type Bot struct {
 	UpdatedAt time.Time   `json:"updatedAt"`
 }
 
-// BotMode Only simulated trading is available.
+// BotAudit defines model for BotAudit.
+type BotAudit struct {
+	Last *struct {
+		// Day The day that was checked in UTC.
+		Day     openapi_types.Date `json:"day"`
+		Summary string             `json:"summary"`
+
+		// Verdict conforme means that the records match those of the exchange.
+		Verdict BotAuditLastVerdict `json:"verdict"`
+	} `json:"last,omitempty"`
+}
+
+// BotAuditLastVerdict conforme means that the records match those of the exchange.
+type BotAuditLastVerdict string
+
+// BotExchange Exchange account of the bot and the key it signs with. Both are references to the bot controller, which checks them at every start.
+type BotExchange struct {
+	// AccountId Opaque identifier assigned by the server.
+	AccountId ResourceId `json:"accountId"`
+
+	// KeyId Opaque identifier assigned by the server.
+	KeyId ResourceId `json:"keyId"`
+}
+
+// BotMode paper simulates trades on public prices. testnet sends orders to the test network of an exchange, which uses
+// test money. Trading with real money is not available.
 type BotMode string
 
 // BotPage defines model for BotPage.
@@ -677,10 +761,14 @@ type BotSettings struct {
 	// CapitalUsd Allocated capital in US dollars as a decimal string greater than zero. Responses always carry two decimals.
 	CapitalUsd string `json:"capitalUsd"`
 
+	// Exchange Required for testnet and refused for paper, otherwise the request fails with the code invalid_exchange.
+	Exchange *BotExchange `json:"exchange,omitempty"`
+
 	// Market Market symbol, such as BTC. The server does not check that a venue lists it.
 	Market string `json:"market"`
 
-	// Mode Only simulated trading is available.
+	// Mode paper simulates trades on public prices. testnet sends orders to the test network of an exchange, which uses
+	// test money. Trading with real money is not available.
 	Mode BotMode `json:"mode"`
 
 	// Name Label chosen by the owner, without control characters or surrounding spaces. It does not have to be unique.
@@ -781,6 +869,59 @@ type EmaAtrStrategy struct {
 
 // EmaAtrStrategyKind defines model for EmaAtrStrategy.Kind.
 type EmaAtrStrategyKind string
+
+// ExchangeAccount defines model for ExchangeAccount.
+type ExchangeAccount struct {
+	// AccountId Opaque identifier assigned by the server.
+	AccountId ResourceId `json:"accountId"`
+
+	// Address Public address.
+	Address   ExchangeAddress `json:"address"`
+	CreatedAt time.Time       `json:"createdAt"`
+	Keys      []ExchangeKey   `json:"keys"`
+
+	// Name Name chosen by the owner, without control characters or surrounding spaces.
+	Name ExchangeLabel `json:"name"`
+
+	// Network Mainnet accounts are not available.
+	Network ExchangeNetwork `json:"network"`
+	Venue   ExchangeVenue   `json:"venue"`
+}
+
+// ExchangeAccountList defines model for ExchangeAccountList.
+type ExchangeAccountList struct {
+	// Enabled Whether the bot controller can run exchange bots. Without its secrets it runs paper bots only.
+	Enabled bool              `json:"enabled"`
+	Items   []ExchangeAccount `json:"items"`
+}
+
+// ExchangeAddress Public address.
+type ExchangeAddress = string
+
+// ExchangeKey defines model for ExchangeKey.
+type ExchangeKey struct {
+	// AgentAddress Public address of the API wallet.
+	AgentAddress ExchangeAddress `json:"agentAddress"`
+	CreatedAt    time.Time       `json:"createdAt"`
+
+	// KeyId Opaque identifier assigned by the server.
+	KeyId ResourceId `json:"keyId"`
+
+	// Label Name chosen by the owner, without control characters or surrounding spaces.
+	Label ExchangeLabel `json:"label"`
+
+	// UsedByBot The active bot that signs with this key.
+	UsedByBot *ResourceId `json:"usedByBot,omitempty"`
+}
+
+// ExchangeLabel Name chosen by the owner, without control characters or surrounding spaces.
+type ExchangeLabel = string
+
+// ExchangeNetwork Mainnet accounts are not available.
+type ExchangeNetwork string
+
+// ExchangeVenue defines model for ExchangeVenue.
+type ExchangeVenue string
 
 // JournalBot defines model for JournalBot.
 type JournalBot struct {
@@ -905,6 +1046,28 @@ type NewAccount struct {
 	Username string `json:"username"`
 }
 
+// NewExchangeAccount defines model for NewExchangeAccount.
+type NewExchangeAccount struct {
+	// Address Public address.
+	Address ExchangeAddress `json:"address"`
+
+	// Name Name chosen by the owner, without control characters or surrounding spaces.
+	Name ExchangeLabel `json:"name"`
+
+	// Network Mainnet accounts are not available.
+	Network ExchangeNetwork `json:"network"`
+	Venue   ExchangeVenue   `json:"venue"`
+}
+
+// NewExchangeKey defines model for NewExchangeKey.
+type NewExchangeKey struct {
+	// Label Name chosen by the owner, without control characters or surrounding spaces.
+	Label ExchangeLabel `json:"label"`
+
+	// Secret Private key of an API wallet, in hexadecimal.
+	Secret *string `json:"secret,omitempty"`
+}
+
 // Portfolio defines model for Portfolio.
 type Portfolio struct {
 	Groups []PortfolioGroup `json:"groups"`
@@ -929,7 +1092,8 @@ type PortfolioBot struct {
 type PortfolioGroup struct {
 	Bots []PortfolioBot `json:"bots"`
 
-	// Mode Only simulated trading is available.
+	// Mode paper simulates trades on public prices. testnet sends orders to the test network of an exchange, which uses
+	// test money. Trading with real money is not available.
 	Mode BotMode `json:"mode"`
 
 	// Totals Sums of the results of the counted bots.
@@ -1040,6 +1204,12 @@ type BotId = ResourceId
 // EntryId Opaque identifier assigned by the server.
 type EntryId = ResourceId
 
+// ExchangeAccountId Opaque identifier assigned by the server.
+type ExchangeAccountId = ResourceId
+
+// ExchangeKeyId Opaque identifier assigned by the server.
+type ExchangeKeyId = ResourceId
+
 // Limit defines model for Limit.
 type Limit = int
 
@@ -1104,6 +1274,12 @@ type ListJournalEntriesParams struct {
 	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
 }
 
+// ListMarketsParams defines parameters for ListMarkets.
+type ListMarketsParams struct {
+	// Mode Mode of the bot. Paper bots use Lighter, testnet bots Hyperliquid testnet.
+	Mode *BotMode `form:"mode,omitempty" json:"mode,omitempty"`
+}
+
 // CreateAccountJSONRequestBody defines body for CreateAccount for application/json ContentType.
 type CreateAccountJSONRequestBody = NewAccount
 
@@ -1127,6 +1303,12 @@ type UpdateBotJSONRequestBody = BotUpdate
 
 // StartBotJSONRequestBody defines body for StartBot for application/json ContentType.
 type StartBotJSONRequestBody = BotStart
+
+// CreateExchangeAccountJSONRequestBody defines body for CreateExchangeAccount for application/json ContentType.
+type CreateExchangeAccountJSONRequestBody = NewExchangeAccount
+
+// AddExchangeKeyJSONRequestBody defines body for AddExchangeKey for application/json ContentType.
+type AddExchangeKeyJSONRequestBody = NewExchangeKey
 
 // CreateJournalEntryJSONRequestBody defines body for CreateJournalEntry for application/json ContentType.
 type CreateJournalEntryJSONRequestBody = JournalContent
@@ -1187,6 +1369,9 @@ type ServerInterface interface {
 	// UpdateBot Replace the configuration of a bot owned by the signed-in account
 	// (PUT /api/bots/{botId})
 	UpdateBot(w http.ResponseWriter, r *http.Request, botId BotId)
+	// GetBotAudit Read the last daily check of an exchange bot
+	// (GET /api/bots/{botId}/audit)
+	GetBotAudit(w http.ResponseWriter, r *http.Request, botId BotId)
 	// PauseBot Block new entries of a running bot
 	// (POST /api/bots/{botId}/pause)
 	PauseBot(w http.ResponseWriter, r *http.Request, botId BotId)
@@ -1211,6 +1396,21 @@ type ServerInterface interface {
 	// GetBotTrade Read one trade of a bot owned by the signed-in account
 	// (GET /api/bots/{botId}/trades/{tradeId})
 	GetBotTrade(w http.ResponseWriter, r *http.Request, botId BotId, tradeId TradeId)
+	// ListExchangeAccounts List the exchange accounts of the signed-in account, with their keys
+	// (GET /api/exchange-accounts)
+	ListExchangeAccounts(w http.ResponseWriter, r *http.Request)
+	// CreateExchangeAccount Save the public address of an exchange account
+	// (POST /api/exchange-accounts)
+	CreateExchangeAccount(w http.ResponseWriter, r *http.Request)
+	// DeleteExchangeAccount Delete an exchange account with its keys
+	// (DELETE /api/exchange-accounts/{exchangeAccountId})
+	DeleteExchangeAccount(w http.ResponseWriter, r *http.Request, exchangeAccountId ExchangeAccountId)
+	// AddExchangeKey Add the private key of an API wallet to an exchange account
+	// (POST /api/exchange-accounts/{exchangeAccountId}/keys)
+	AddExchangeKey(w http.ResponseWriter, r *http.Request, exchangeAccountId ExchangeAccountId)
+	// DeleteExchangeKey Delete a key from the bot controller
+	// (DELETE /api/exchange-accounts/{exchangeAccountId}/keys/{exchangeKeyId})
+	DeleteExchangeKey(w http.ResponseWriter, r *http.Request, exchangeAccountId ExchangeAccountId, exchangeKeyId ExchangeKeyId)
 	// ListJournalEntries List the journal notes of the signed-in account
 	// (GET /api/journal/entries)
 	ListJournalEntries(w http.ResponseWriter, r *http.Request, params ListJournalEntriesParams)
@@ -1228,7 +1428,7 @@ type ServerInterface interface {
 	UpdateJournalEntry(w http.ResponseWriter, r *http.Request, entryId EntryId)
 	// ListMarkets List the markets a bot can trade, with the highest leverage the venue allows
 	// (GET /api/markets)
-	ListMarkets(w http.ResponseWriter, r *http.Request)
+	ListMarkets(w http.ResponseWriter, r *http.Request, params ListMarketsParams)
 	// GetPortfolio Read capital, positions and results of all the bots owned by the signed-in account
 	// (GET /api/portfolio)
 	GetPortfolio(w http.ResponseWriter, r *http.Request)
@@ -1626,6 +1826,32 @@ func (siw *ServerInterfaceWrapper) UpdateBot(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetBotAudit operation middleware
+func (siw *ServerInterfaceWrapper) GetBotAudit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "botId" -------------
+	var botId BotId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "botId", r.PathValue("botId"), &botId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "botId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotAudit(w, r, botId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PauseBot operation middleware
 func (siw *ServerInterfaceWrapper) PauseBot(w http.ResponseWriter, r *http.Request) {
 
@@ -1872,6 +2098,121 @@ func (siw *ServerInterfaceWrapper) GetBotTrade(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListExchangeAccounts operation middleware
+func (siw *ServerInterfaceWrapper) ListExchangeAccounts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListExchangeAccounts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateExchangeAccount operation middleware
+func (siw *ServerInterfaceWrapper) CreateExchangeAccount(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateExchangeAccount(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteExchangeAccount operation middleware
+func (siw *ServerInterfaceWrapper) DeleteExchangeAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "exchangeAccountId" -------------
+	var exchangeAccountId ExchangeAccountId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "exchangeAccountId", r.PathValue("exchangeAccountId"), &exchangeAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exchangeAccountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteExchangeAccount(w, r, exchangeAccountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddExchangeKey operation middleware
+func (siw *ServerInterfaceWrapper) AddExchangeKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "exchangeAccountId" -------------
+	var exchangeAccountId ExchangeAccountId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "exchangeAccountId", r.PathValue("exchangeAccountId"), &exchangeAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exchangeAccountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddExchangeKey(w, r, exchangeAccountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteExchangeKey operation middleware
+func (siw *ServerInterfaceWrapper) DeleteExchangeKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "exchangeAccountId" -------------
+	var exchangeAccountId ExchangeAccountId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "exchangeAccountId", r.PathValue("exchangeAccountId"), &exchangeAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exchangeAccountId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "exchangeKeyId" -------------
+	var exchangeKeyId ExchangeKeyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "exchangeKeyId", r.PathValue("exchangeKeyId"), &exchangeKeyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exchangeKeyId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteExchangeKey(w, r, exchangeAccountId, exchangeKeyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListJournalEntries operation middleware
 func (siw *ServerInterfaceWrapper) ListJournalEntries(w http.ResponseWriter, r *http.Request) {
 
@@ -2091,8 +2432,27 @@ func (siw *ServerInterfaceWrapper) UpdateJournalEntry(w http.ResponseWriter, r *
 // ListMarkets operation middleware
 func (siw *ServerInterfaceWrapper) ListMarkets(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMarketsParams
+
+	// ------------- Optional query parameter "mode" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mode", r.URL.Query(), &params.Mode, runtime.BindQueryParameterOptions{Type: "", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mode"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mode", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListMarkets(w, r)
+		siw.Handler.ListMarkets(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2252,6 +2612,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/bots/{botId}/results", wrapper.GetBotResults)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/bots/{botId}/trades", wrapper.ListBotTrades)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/bots/{botId}/trades/{tradeId}", wrapper.GetBotTrade)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/exchange-accounts", wrapper.ListExchangeAccounts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/exchange-accounts", wrapper.CreateExchangeAccount)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/exchange-accounts/{exchangeAccountId}", wrapper.DeleteExchangeAccount)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/exchange-accounts/{exchangeAccountId}/keys", wrapper.AddExchangeKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/exchange-accounts/{exchangeAccountId}/keys/{exchangeKeyId}", wrapper.DeleteExchangeKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/bots/{botId}/audit", wrapper.GetBotAudit)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/markets", wrapper.ListMarkets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/portfolio", wrapper.GetPortfolio)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/analysis", wrapper.GetAnalysis)
@@ -4489,6 +4855,145 @@ func (response UpdateBotdefaultApplicationProblemPlusJSONResponse) VisitUpdateBo
 	return err
 }
 
+type GetBotAuditRequestObject struct {
+	BotId BotId `json:"botId"`
+}
+
+type GetBotAuditResponseObject interface {
+	VisitGetBotAuditResponse(w http.ResponseWriter) error
+}
+
+type GetBotAudit200JSONResponse BotAudit
+
+func (response GetBotAudit200JSONResponse) VisitGetBotAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBotAudit400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetBotAudit400ApplicationProblemPlusJSONResponse) VisitGetBotAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBotAudit401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBotAudit401ApplicationProblemPlusJSONResponse) VisitGetBotAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBotAudit403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBotAudit403ApplicationProblemPlusJSONResponse) VisitGetBotAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBotAudit404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBotAudit404ApplicationProblemPlusJSONResponse) VisitGetBotAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBotAudit413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBotAudit413ApplicationProblemPlusJSONResponse) VisitGetBotAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBotAudit502ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBotAudit502ApplicationProblemPlusJSONResponse) VisitGetBotAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBotAudit503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBotAudit503ApplicationProblemPlusJSONResponse) VisitGetBotAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBotAuditdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBotAuditdefaultApplicationProblemPlusJSONResponse) VisitGetBotAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PauseBotRequestObject struct {
 	BotId BotId `json:"botId"`
 }
@@ -5674,6 +6179,746 @@ func (response GetBotTradedefaultApplicationProblemPlusJSONResponse) VisitGetBot
 	return err
 }
 
+type ListExchangeAccountsRequestObject struct {
+}
+
+type ListExchangeAccountsResponseObject interface {
+	VisitListExchangeAccountsResponse(w http.ResponseWriter) error
+}
+
+type ListExchangeAccounts200JSONResponse ExchangeAccountList
+
+func (response ListExchangeAccounts200JSONResponse) VisitListExchangeAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExchangeAccounts400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListExchangeAccounts400ApplicationProblemPlusJSONResponse) VisitListExchangeAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExchangeAccounts401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListExchangeAccounts401ApplicationProblemPlusJSONResponse) VisitListExchangeAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExchangeAccounts403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListExchangeAccounts403ApplicationProblemPlusJSONResponse) VisitListExchangeAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExchangeAccounts413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListExchangeAccounts413ApplicationProblemPlusJSONResponse) VisitListExchangeAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExchangeAccounts502ApplicationProblemPlusJSONResponse Problem
+
+func (response ListExchangeAccounts502ApplicationProblemPlusJSONResponse) VisitListExchangeAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExchangeAccounts503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListExchangeAccounts503ApplicationProblemPlusJSONResponse) VisitListExchangeAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExchangeAccountsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListExchangeAccountsdefaultApplicationProblemPlusJSONResponse) VisitListExchangeAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccountRequestObject struct {
+	Body *CreateExchangeAccountJSONRequestBody
+}
+
+type CreateExchangeAccountResponseObject interface {
+	VisitCreateExchangeAccountResponse(w http.ResponseWriter) error
+}
+
+type CreateExchangeAccount201JSONResponse ExchangeAccount
+
+func (response CreateExchangeAccount201JSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccount400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateExchangeAccount400ApplicationProblemPlusJSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccount401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExchangeAccount401ApplicationProblemPlusJSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccount403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExchangeAccount403ApplicationProblemPlusJSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccount409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExchangeAccount409ApplicationProblemPlusJSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccount413ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExchangeAccount413ApplicationProblemPlusJSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccount415ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExchangeAccount415ApplicationProblemPlusJSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccount502ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExchangeAccount502ApplicationProblemPlusJSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccount503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExchangeAccount503ApplicationProblemPlusJSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExchangeAccountdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateExchangeAccountdefaultApplicationProblemPlusJSONResponse) VisitCreateExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeAccountRequestObject struct {
+	ExchangeAccountId ExchangeAccountId `json:"exchangeAccountId"`
+}
+
+type DeleteExchangeAccountResponseObject interface {
+	VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error
+}
+
+type DeleteExchangeAccount204Response struct {
+}
+
+func (response DeleteExchangeAccount204Response) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteExchangeAccount400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteExchangeAccount400ApplicationProblemPlusJSONResponse) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeAccount401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeAccount401ApplicationProblemPlusJSONResponse) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeAccount403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeAccount403ApplicationProblemPlusJSONResponse) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeAccount404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeAccount404ApplicationProblemPlusJSONResponse) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeAccount409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeAccount409ApplicationProblemPlusJSONResponse) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeAccount413ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeAccount413ApplicationProblemPlusJSONResponse) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeAccount502ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeAccount502ApplicationProblemPlusJSONResponse) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeAccount503ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeAccount503ApplicationProblemPlusJSONResponse) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeAccountdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteExchangeAccountdefaultApplicationProblemPlusJSONResponse) VisitDeleteExchangeAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKeyRequestObject struct {
+	ExchangeAccountId ExchangeAccountId `json:"exchangeAccountId"`
+	Body              *AddExchangeKeyJSONRequestBody
+}
+
+type AddExchangeKeyResponseObject interface {
+	VisitAddExchangeKeyResponse(w http.ResponseWriter) error
+}
+
+type AddExchangeKey201JSONResponse ExchangeKey
+
+func (response AddExchangeKey201JSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKey400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddExchangeKey400ApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKey401ApplicationProblemPlusJSONResponse Problem
+
+func (response AddExchangeKey401ApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKey403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddExchangeKey403ApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKey404ApplicationProblemPlusJSONResponse Problem
+
+func (response AddExchangeKey404ApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKey409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddExchangeKey409ApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKey413ApplicationProblemPlusJSONResponse Problem
+
+func (response AddExchangeKey413ApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKey415ApplicationProblemPlusJSONResponse Problem
+
+func (response AddExchangeKey415ApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKey502ApplicationProblemPlusJSONResponse Problem
+
+func (response AddExchangeKey502ApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKey503ApplicationProblemPlusJSONResponse Problem
+
+func (response AddExchangeKey503ApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddExchangeKeydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddExchangeKeydefaultApplicationProblemPlusJSONResponse) VisitAddExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeKeyRequestObject struct {
+	ExchangeAccountId ExchangeAccountId `json:"exchangeAccountId"`
+	ExchangeKeyId     ExchangeKeyId     `json:"exchangeKeyId"`
+}
+
+type DeleteExchangeKeyResponseObject interface {
+	VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error
+}
+
+type DeleteExchangeKey204Response struct {
+}
+
+func (response DeleteExchangeKey204Response) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteExchangeKey400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteExchangeKey400ApplicationProblemPlusJSONResponse) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeKey401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeKey401ApplicationProblemPlusJSONResponse) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeKey403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeKey403ApplicationProblemPlusJSONResponse) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeKey404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeKey404ApplicationProblemPlusJSONResponse) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeKey409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeKey409ApplicationProblemPlusJSONResponse) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeKey413ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeKey413ApplicationProblemPlusJSONResponse) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeKey502ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeKey502ApplicationProblemPlusJSONResponse) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeKey503ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteExchangeKey503ApplicationProblemPlusJSONResponse) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteExchangeKeydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteExchangeKeydefaultApplicationProblemPlusJSONResponse) VisitDeleteExchangeKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListJournalEntriesRequestObject struct {
 	Params ListJournalEntriesParams
 }
@@ -6309,6 +7554,7 @@ func (response UpdateJournalEntrydefaultApplicationProblemPlusJSONResponse) Visi
 }
 
 type ListMarketsRequestObject struct {
+	Params ListMarketsParams
 }
 
 type ListMarketsResponseObject interface {
@@ -6609,6 +7855,9 @@ type StrictServerInterface interface {
 	// UpdateBot Replace the configuration of a bot owned by the signed-in account
 	// (PUT /api/bots/{botId})
 	UpdateBot(ctx context.Context, request UpdateBotRequestObject) (UpdateBotResponseObject, error)
+	// GetBotAudit Read the last daily check of an exchange bot
+	// (GET /api/bots/{botId}/audit)
+	GetBotAudit(ctx context.Context, request GetBotAuditRequestObject) (GetBotAuditResponseObject, error)
 	// PauseBot Block new entries of a running bot
 	// (POST /api/bots/{botId}/pause)
 	PauseBot(ctx context.Context, request PauseBotRequestObject) (PauseBotResponseObject, error)
@@ -6633,6 +7882,21 @@ type StrictServerInterface interface {
 	// GetBotTrade Read one trade of a bot owned by the signed-in account
 	// (GET /api/bots/{botId}/trades/{tradeId})
 	GetBotTrade(ctx context.Context, request GetBotTradeRequestObject) (GetBotTradeResponseObject, error)
+	// ListExchangeAccounts List the exchange accounts of the signed-in account, with their keys
+	// (GET /api/exchange-accounts)
+	ListExchangeAccounts(ctx context.Context, request ListExchangeAccountsRequestObject) (ListExchangeAccountsResponseObject, error)
+	// CreateExchangeAccount Save the public address of an exchange account
+	// (POST /api/exchange-accounts)
+	CreateExchangeAccount(ctx context.Context, request CreateExchangeAccountRequestObject) (CreateExchangeAccountResponseObject, error)
+	// DeleteExchangeAccount Delete an exchange account with its keys
+	// (DELETE /api/exchange-accounts/{exchangeAccountId})
+	DeleteExchangeAccount(ctx context.Context, request DeleteExchangeAccountRequestObject) (DeleteExchangeAccountResponseObject, error)
+	// AddExchangeKey Add the private key of an API wallet to an exchange account
+	// (POST /api/exchange-accounts/{exchangeAccountId}/keys)
+	AddExchangeKey(ctx context.Context, request AddExchangeKeyRequestObject) (AddExchangeKeyResponseObject, error)
+	// DeleteExchangeKey Delete a key from the bot controller
+	// (DELETE /api/exchange-accounts/{exchangeAccountId}/keys/{exchangeKeyId})
+	DeleteExchangeKey(ctx context.Context, request DeleteExchangeKeyRequestObject) (DeleteExchangeKeyResponseObject, error)
 	// ListJournalEntries List the journal notes of the signed-in account
 	// (GET /api/journal/entries)
 	ListJournalEntries(ctx context.Context, request ListJournalEntriesRequestObject) (ListJournalEntriesResponseObject, error)
@@ -7167,6 +8431,32 @@ func (sh *strictHandler) UpdateBot(w http.ResponseWriter, r *http.Request, botId
 	}
 }
 
+// GetBotAudit operation middleware
+func (sh *strictHandler) GetBotAudit(w http.ResponseWriter, r *http.Request, botId BotId) {
+	var request GetBotAuditRequestObject
+
+	request.BotId = botId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBotAudit(ctx, request.(GetBotAuditRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBotAudit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBotAuditResponseObject); ok {
+		if err := validResponse.VisitGetBotAuditResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PauseBot operation middleware
 func (sh *strictHandler) PauseBot(w http.ResponseWriter, r *http.Request, botId BotId) {
 	var request PauseBotRequestObject
@@ -7384,6 +8674,147 @@ func (sh *strictHandler) GetBotTrade(w http.ResponseWriter, r *http.Request, bot
 	}
 }
 
+// ListExchangeAccounts operation middleware
+func (sh *strictHandler) ListExchangeAccounts(w http.ResponseWriter, r *http.Request) {
+	var request ListExchangeAccountsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListExchangeAccounts(ctx, request.(ListExchangeAccountsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListExchangeAccounts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListExchangeAccountsResponseObject); ok {
+		if err := validResponse.VisitListExchangeAccountsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateExchangeAccount operation middleware
+func (sh *strictHandler) CreateExchangeAccount(w http.ResponseWriter, r *http.Request) {
+	var request CreateExchangeAccountRequestObject
+
+	var body CreateExchangeAccountJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateExchangeAccount(ctx, request.(CreateExchangeAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateExchangeAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateExchangeAccountResponseObject); ok {
+		if err := validResponse.VisitCreateExchangeAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteExchangeAccount operation middleware
+func (sh *strictHandler) DeleteExchangeAccount(w http.ResponseWriter, r *http.Request, exchangeAccountId ExchangeAccountId) {
+	var request DeleteExchangeAccountRequestObject
+
+	request.ExchangeAccountId = exchangeAccountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteExchangeAccount(ctx, request.(DeleteExchangeAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteExchangeAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteExchangeAccountResponseObject); ok {
+		if err := validResponse.VisitDeleteExchangeAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddExchangeKey operation middleware
+func (sh *strictHandler) AddExchangeKey(w http.ResponseWriter, r *http.Request, exchangeAccountId ExchangeAccountId) {
+	var request AddExchangeKeyRequestObject
+
+	request.ExchangeAccountId = exchangeAccountId
+
+	var body AddExchangeKeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddExchangeKey(ctx, request.(AddExchangeKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddExchangeKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddExchangeKeyResponseObject); ok {
+		if err := validResponse.VisitAddExchangeKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteExchangeKey operation middleware
+func (sh *strictHandler) DeleteExchangeKey(w http.ResponseWriter, r *http.Request, exchangeAccountId ExchangeAccountId, exchangeKeyId ExchangeKeyId) {
+	var request DeleteExchangeKeyRequestObject
+
+	request.ExchangeAccountId = exchangeAccountId
+	request.ExchangeKeyId = exchangeKeyId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteExchangeKey(ctx, request.(DeleteExchangeKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteExchangeKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteExchangeKeyResponseObject); ok {
+		if err := validResponse.VisitDeleteExchangeKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListJournalEntries operation middleware
 func (sh *strictHandler) ListJournalEntries(w http.ResponseWriter, r *http.Request, params ListJournalEntriesParams) {
 	var request ListJournalEntriesRequestObject
@@ -7527,8 +8958,10 @@ func (sh *strictHandler) UpdateJournalEntry(w http.ResponseWriter, r *http.Reque
 }
 
 // ListMarkets operation middleware
-func (sh *strictHandler) ListMarkets(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListMarkets(w http.ResponseWriter, r *http.Request, params ListMarketsParams) {
 	var request ListMarketsRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListMarkets(ctx, request.(ListMarketsRequestObject))
@@ -7579,167 +9012,194 @@ func (sh *strictHandler) GetPortfolio(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"7H1rdxPJ2eBfqdVmT2aSRghj5sKXHNuYhAwDDnYy++6I16fUXZIqblU1VdWWFdb72/c8T136LqmFZRjG",
+	"X8B2d9f1uV8/DmK5yKRgwujB84+DjCq6YIYp/O0ojmUuzKsEfuFi8HyQUTMfRANBF2zwfEDD82ig2Iec",
+	"K5YMnhuVs2ig4zlbUPjwD4pNB88H//NxMdVj+1Q/fse0zFXMXiWD29tocDQ1TME3CdOx4pnhEma9mDMi",
+	"2I0h1zTNGZFTYuaMZIpdc5lrktEZG5IjQV69IGZODeGaCGkIF/heyrUhiplcCU2oIGyRmZX9aBDZbX3I",
+	"mVqV9oXL2HEPx7L7wCbyDg/rVBi16pyKuad3NdlNPKdixjaBBGu8d8cL+ImtNk5u37mjiV/zBTdNmPyZ",
+	"3vBFviAiX0yYApjkhi00MdLBWhdwpTheeTEJm9I8NYPnz0bRYGHHHTx/MoLfuHC/RQOzyuB7LgybMYVr",
+	"u1A0YZ3HYdzTXQ/Cj34LUymmMyk0Q8JwpuQkZQv4MZbCMIEHRLMs5TGFA3qc2Tf+/G8Np/Vxyxn9uDhj",
+	"9bzfsQ8504ZMKU9ZMiRAE2KZMMITJgyfcqYR2+F5rhihIiHKfvMqIbFUiqXUME24IUtu5kQzdc0USeVM",
+	"D/Ew3SJKhA83lSQclkDTMyUzpgyHI5jSVLNokJX+9HFAY8OvWRNUznOdMZGwhDiCqUlMBVAozWeCcAQV",
+	"d7sTKVNGxeA2GvCkD6RGAyVTtvELeOc2GuSaKQslH/3M2iguZoPb2zK4/AqrKL3uZon8Xt+HhcvJv1ls",
+	"YGx3eGd0xnoeIGJQ5Yd1e/GXdItI88p+gljjlkSVoit4DLwDl5Kmb6eD579uf6rv62B4RrUmVBNkERbZ",
+	"aYKAhwzKsaKJZsIQ6fgP1e5B83Bx0WsO8Z9ZQg3bGQ7rQFWbft0lLjwCVPd/ekNjQxIW8wVNHfEbEvu2",
+	"Biq4kIKtCFUM2O8/z0ki05QqDSCeUWOYglH++9Fffh09+vH9n78Zj4f2p2//8odBVIfFaHAkaLrSXPc8",
+	"gsnqWJqNAOTGPk95zDTMNlm94IrFdq/9Pz694eYdo3q3r3+m6ortsGgEFJYcSyvCBZYxarKMaJDQlW7e",
+	"6gu60pYqUkNSBgArBSNxKjVLCPKRiMg0QQLMlTbI3LZCUrfcFxYT65g5VXLRXM5LmIIkdIUwdHESMGo5",
+	"ZxanMqa4TEDQo2kKi5lKtaBm8HyA+NICSAuZbKSOx9L8DK/dRgM7wba7O7NvAxPJFwuqVlvfonsdjka2",
+	"CL4yoavIn8I228wFECQ6SZmHhxovMlQZlpCJNJos51Izoum1v+TAmCYMCZtls9Qtliy41pbNLmAx6yCt",
+	"Rmnw9MOp4margNtYeXGUDmgjh9QlVKkibA0DW6laCRr7ERSLCigRbYFlcb7IUwrE9Z862Z7zOKLb5Dpv",
+	"mCGK6Tw1BDAGUUDDTQZdyOKDkfgbE4l9wDVg0dAhPixkIwAJZtyat1lp7Zphkqh6VmHE+qmsu5+zgH1B",
+	"Nh48HcEYTMCh/zr4Hn6xf/oR/3363TP4j6bp4H3Ltipkc693f8VWLVJVNEjphKVNhHxDF0GjnUgzJKcf",
+	"cpr6m7xiK6/GSjMHcZVro4effnHRYMmF4GK23bZq9wx79Dtq3Hd14LCwdfftmFnjcI6ZLgB/J75j77uF",
+	"89Qp8CaQqGsjsCaNco5giIZTxjRqHdNcJFzMhuTomik6Y/YtJXNUAdzFxsDO4G1a5WyKOevFnIsZvEzt",
+	"ICg/VaU8++C11LrXvbvvdvnmFy56fTZhuh9M9sM0OPFew7ub6fVNKvXWWIJv67sh+ef5wpMFuwTHoSPy",
+	"H6YkkYoINkNiOnQa0AtFl4lciruZ/zVVM6tvp6lfSEHAK9yIG03mfDZn2lvoeFlKK1acSc3DivvSq0zJ",
+	"KTcvaWxki4nwF0t0iM4XJOHXHFBtsvJHp/NFIUNyM5e5qZ5qVbaS+QSV3Ja7thpPsZ47v2xHPcO6+lLq",
+	"aLCUSn8CD99AzSv4UGLuxXEUWFCgaAX3GtDayhq05tpQYY6EXjK1kT7XiGP4qKa+pxRgk92YITnytjsu",
+	"iP6QA5GeKBpfMaMjovN4Dnr+rwfvI6LYlCntSbe1Dlh1Cc3NTgtuY8qKLSiH8/tHzjSsYYv7s+O3cMPT",
+	"a6ZWjjHAvEuqnflBErvhiOCfYqkc/ON6raELmA2I9vhGJpUp3jh6hS/xmG3PX/31nONqmxy2bmqwF1Ls",
+	"rvVs1gLCyVz2l91oxn+yAtmC3rxmYmbmYGe1plX/+w8V28Sv/+PR/3v/56Y1IhosFTfsrUhX1o6KUjVP",
+	"V5W7rVFRvuDG3hYctLP/Ec2MJlOpgHSydBoBpSzru4OqHXiDIdgqt2ltk09qm3xS3SR99B+wu7j/h5fP",
+	"H73/U6sFxkHG9gDh3q9DgB/Hr7ZxeOsvP1eKFYP3A4LmLbWK7e+c/tlikIBRC+sDE7Fa4TMU0B3ldng2",
+	"p5pYN4RTn+GVRa4RAgRo1kwYpsAaPKNdtt9woXd3HdEgR2NicmQaiuAjwxct2mDfG6yeYnnCtXfrXTs7",
+	"0/gS1P8waoJ94ww/uBXXvj3Y/G3tRMJAkV/N2o3+ozRvj43OuTZSrZpgeUpVypki3u+lAyiCUhlLcc2U",
+	"Rn/Mrta7xhVVjO3fNdUqLuI0T9jfZa4EbVF3f5kz1GORGvrRyYKuCkP6v+23wKyKHcU0TZlCmolmDX/y",
+	"G9CnNrn3+/CYRWTpqXKumUJmamQKChlIh0tUxeBpQg0lM8m0xWY/MTqaNOHg97MqG0mlmMHWVM4cBV9D",
+	"iz8FKAs6Ph6f75Nml+DbA2HjiqMGXViLAyUK7m05MmOCcsQhM1cy4/EgGiSMZZqxq3ZrTm20t9kOaIWL",
+	"bTOR5jPQfFhC7BuRBQNriHIIRN4CFFvNnsYxywyq9rKCWY1lL7jwbqom5nS44/bBgJ0rzx3AhusyhotZ",
+	"X/9LbNn11muusffbaFDwWGAoq/WUpMR6W/hziAlhzFlgAJQZofC0nYC4s+rhjGyHyE1icX2XpZnXX4uV",
+	"uvsZrd4Ka9UPRmMqWPpHjRQu8voMI1OeGlR3UMcAMphrljQNUBMf6LK9i3oizZsuMGdFOMv2A+JHF9yk",
+	"7WN699JGq/cVF0lPlecn+KS/Y8kZEMpaYKtIv6sDCi54ewkvGhg6az0643zmzQdyixOtgbnbtDvnsMgt",
+	"QPwndzGeV4DiOpUpl8gu7OYHCFjwn/FmiX8H5uR+wmCpDbzEUJPrT1YtqjgXHlX0v5gKQvVVm9q3FiiY",
+	"AMk66VJQcmF4WpkIKCIVJQXfeXlJrmEkJIDkIngXppylieVqqKxY43RfFSVTEgxwLeaXE7nIqHAUWbGY",
+	"8WsXtvMhnBPYKbzcdXc2lTviof4C2iDXRRz04ZKK9VPIdggKYtdce6lyLWzpEqffQMuCUHAHSiVPBqVV",
+	"lpYRlY5nkyp5LM1RnvC+559SbXrj+6o9PjWhDqyXqP+z+IolfRz3pcCBxrNrphIet0TjxFLAwIwsGBW6",
+	"sDNZE6AmC2piYOpSBx+j1xWHJWeqH2YQhR8vYykuFU85u+aDaCCkuEyYYWrBBZ3wlLm/hS/fb7pn6xr2",
+	"Oyn227zO2/YL3tpKUA9Ysp8Fklj4WgOpQS+rjcazYTBDcizN3PrtwPbLRMyC/Re+jKUwSoJKCnokj+f2",
+	"ym1sBKGGMLDVWh99i+uuHES7PS5fsZ7yUSPcq4jJtWN14NLPTqSpnmRGgV1pjj4gOA4bMSIFyfJJymOS",
+	"KR6DmmyYNoIZoplINJEqKRnP4RkRzCyluoKroCJApD/JXDM9FvgiBpMNCXgbwOqNvEsxmtoHPs6bXlOe",
+	"Al0ejkUJqnG9g2jgltPK/I/l/uMUgS98lTGKcHjo0euteifbRtnBzbMixMdL/GdqG2a+KMJD1dUOn/Tj",
+	"zDJjot8XH3IqDDer7Veljcx6bsSAH9f0/aiIK98qQNxFb6X8Pyw5E+nuzsciZD0pxXWFg6pcf/k4Ssdf",
+	"vu7SPbYssQOmXWxHTz4DMsCEplTEGMFhbZYZNzQlWZprx5bt/M57biVv2L1ZEZok/iV45tkUbMv5za2x",
+	"s8ZJ9Ntpk1L/4h0VwKpceN+caWa98zogvzVeCuBVJOFJQ07phFy30X6xHfY09hgPYk+y1wS7hpCcMfyv",
+	"efRHPvyHZHS1YM62rQ1PU3D9LLjGqIMQxWekoalu17B2CVfJSgR5A1MKtNtaDXZA3t3R/tPCz0qgVIHF",
+	"Mgg09tSy2M74hA0xEDUg6KIjXF/1JCLoLtaFfAoJNQzidHnKAFVdUAh5qWjstGXFXPyBjtA7wm7oIksZ",
+	"GQ1Ho2f4l9Hw2f8ajgXQGsWd0QEHsl5JkKDYTcwskSDO70zQsAFBMjqyxoEl18wRqCITRxdmQ5uMI65p",
+	"ypNLmMhKYzWNi9lIsnYd6pqJnFnnOIzoY4r8R3Z/NJ4TpOpmSF6hXddrW8sK2TNUGR2hjJ9ybWzIsA6J",
+	"gNyRX79fH3onRWqDIhRqDY4MFyEewS9/8OTw+8Mfnn53+P1G7zy9eQGnCaF6LaYbd5eFp8tyjVRqTGGk",
+	"oEKiemnlOSsk+20Cf0Dn00Iq5kVy1AMx8Lc1qilEFpQjnIaj0ehJS5iTX3yBqLV781Pa9QC1Q55VXnn1",
+	"pPd3yC6kqNU8lhY018OVoxwYNEPJ1N1DtPU538XxAqKcMYWnuD1sUGNRmQvM08DlfPpqalS2srQaFFfP",
+	"uwElUYHoXcQx76sz7OBuSJi2m2kKSGXXL9VAPaZS+axCr9sHAsyNDdZwoEGJYkG19+qmypFJYJ4TOEyc",
+	"fJpVrIVVdwdn+ihN5ZIl691b1uKQp4lFLRoEQiLkspocw0P2s1tPu2jhZj9OJVDO4xabls2isFQdR3af",
+	"IMeZ2O9azbOgSp4q1RqkOV+VtE0lY6Y1sZmRE5qkNtPlVMxSruedY58zJvpoWTZxtV1aK8X1UH9gGKiK",
+	"N4jnDhZ0PZdLOGuCCXMgrQMnOhgRzWIpkg7xzcFIC808yo1cUMNjD0eaaA6KQzicAF3rJd6ydbd+ffZJ",
+	"aTiWVAZsNwLbF/ucrzYuQ3GDuPkuF+f4ap3O+KR4O1CBtZWrKx1nN0V5zXvbc3ubcoBwbfLqrjWZhHNo",
+	"3JlNba7bckvkaEavGckzR4UUy9A+7lOeretkSbmLLaREsCVp0ClU91wa2MDduDvhJgVzh27/iuSs9CO+",
+	"YRfdZVzbNXygoivWkCdNZYz7dm9VE00tM/cJqnYxZIaeBCCmVGA0+pC88/nshKZLSH+MqVIrYpbSf1zP",
+	"Wf1m9H9/fQIhkxA3+XEUPXly+23IX/34JDq47chhZWXL9VbmvbK5+/Z9Wyo8gBresje22nz3aa7d39H6",
+	"uYvoXjgIvBmstfoB/J3o1WIi0yJa+vjixPJQF5CRSGaZEYroFqapE/MxkwnE8Oop/3r06P+42FQ409Ht",
+	"H+4gm9PH1tRTHCYsJTF4R4QPhZZLgTZ9lyTgkA8COkEUY0oDe9C5wnQeAC2dUTR6vzLFbueAp0aCwp8L",
+	"/qERDvbd4brI3P8ej29Go0fj8c3BaDy++f7l+29Kf3vy0v7tTy3vdcCfcoroJsoGryFBV9Sw2Uaz5OmC",
+	"Hhl17t9u+PyLIKNBAKSoqruHqdwiO0gmUqueJKSbNaIi7J4SU5EENV1u4pG1XYZpOpYeBPve+YZHLWgX",
+	"JD2wB5i5k/xRo8qY2N5+d8/2d3bD4rwjQOLtLnGpuKxTP2pbeh+74ab3KsvZ+7WYwIu3ZxG5OHr319OL",
+	"iJxfvDu6OP3rf0Xk3avznyJy+vPpu7+evjn5r4ic/u+L03dvjl4DmXj96h//fPXi6OLV2zet0uy95K8V",
+	"8UY1J5FXIVyulovvrKSivvLGYRdevFl+7O8EyXraDb8ep0mn6yNES32CD6TDsJl5w2cJJddRrvtwjuJE",
+	"PTyk7c7OCZuiZcZ5OyHcXQV7aaezsxetXyvW71SpZWsmxRwKAqmfUJDxpNi0+h1DeroYXGm4tiOoSQM9",
+	"gzR+Pnp8dPGOZHmaTmh8ZYVIo5hICBCOqaILZ66eMEJ9pP0iTw0HY7ePbQHEKH3g4zt0KpcuGXUscJSS",
+	"wXuK0OAyVfuLy16EabN2U6OKSgYdhb0O2uP8MKzV7WMjRQkvAo+g2rRMevjjpjmvapGWDC/0zN1Iq4Kn",
+	"+Qxud6ctwp20fHlQ+fJp65dGZkdG/ewuv4VZG5mRBAP5Ymb1wTqkHF2822QvrSxkNGy13hp6xc4w8fVd",
+	"CwojE2mfnwtuOE3RijskbxfcoHtHOoHOqx+UWE50J2sFbNoFpuq1H2wIbw1EG+NXILFy3TW4iUpo0rzc",
+	"VlJTrTHYuzrWTsFXNEkU0xtJaVibe/022iXK84qttmehpcqIbZKw2OK2/RCoEeNHNkJr2+/euNcxVlHk",
+	"W8/3L3x5XZya0yLtqMW6ivuohoniwW0BMztYCjtjr5uW+mCwi6kAs3IIcYPnekh+cejNjSaaxYqhIQTe",
+	"1NZug++hl6yjNGAvGauOL5uTUuxOozUSTx3Om3KZjQl011Qz8oxuwGhGH02PHr18//Gww8hTBuyeOD5j",
+	"wpSWtp3VrYG776O1mwrM5OwVWUJ+ohnuju996VEoJ9QLr8E8eOxr491BqCGWB8Mqggj6aE0pwmhtqiYm",
+	"WbVUEEL89jWEKjdWPsN1wPd6TUmluzHrfVa7XZ26tlhhuUDbry8ritEglYjYkuF/XRxslSCXpMD5KmMq",
+	"5R9y3m7jd1mg/XMf+iYytJtwXd4gEbUqWtulHeCYbQDmdnVSqm27g6P6DvDrWFrrpJAGdT9MTkbDjFOG",
+	"QBMKNaWoDUjvr8TAkY2FF0Ot82jGBFMuDRuUm6KGXO0KaMpEQpXLgKitNQrlywAD/6jhf9TQyH+kYEOC",
+	"lSdlbjRPGIFcZ9jMwejHH3G91eWOhV9vQp2+tTGtwtCZbvOOOtcZPEassVGSUvQogeKA5ILO6saLphBm",
+	"2m0XoRpNyCKgtkLEIjOrITlJOcxYxGkpJhKm4I6oJn+7+Pl1M898NOqiSqMf4J9j+OcE/jmtkKVWCmR8",
+	"ZuU254DvfrodzCaK2JndwblrXIOpNr2vN55uuTUXwb8DY9+26uL+0ro8AnRnpXfBajc0NJ/0jxe/47Sx",
+	"bqjpk0fm7nvvVk83T6n669eXHVLb455xc1tEA8Ofyky7wRWdUOTgh1FFMJy6xKUbM7wL1N0BIe8M79qQ",
+	"qIo5/nw2k9wLOtvRpb5YUB31cK2fG6lsMiXEyqmY6rpD/elBL8E8apPMozbRPOqSzStMr+nUFIykXLBP",
+	"VTieHIzuVeNwu9rJl1FqBLEF2nrRem0Q2x04Qbq9GX69bSD+Ws64OFEMW0vQtG/4Uka1XkqVVChS+GPt",
+	"hn9YXxmorepcuXtDXRjX7BEXmglbaZNArFRK/Afr9dmnXYE4xY/Dy0fvPx5E3z1ts9jUzjovmkaEvbcd",
+	"dlH3vscRF4FJzdgg2GCRZtADOkKQSnmI7iXvPdzQnUwLS+hX5aOBBNQKQ93M+w1b7mZd/xTQf7YN7O/a",
+	"5aQXnkREb+Q59488bvMd9/WJXpGd3Ru/Pf/CRp/ChhPub4/ezVhrXQMtZgPFr6lhvvYkFSULNNpb5uyG",
+	"uiDWiuewBEmVuNabb/9Stsd/d3i7TfXT2ql6S65bddsZnoXiPf2Ob6Zknm1PNsM0f4XvNro73OhrF7xD",
+	"bZdKCPMn1oc+sYMFFxPUGHGh+ihiRkQqHyw+5bNcoWzEKgm+S6prIb0NztlZgs7nm/wL8ofvZkv/cPFM",
+	"WKXb5oPwmHWkPeONhazsTXGs7s1bjGjfNqS/I3q1NWwVhl0LLhbwequ8O4C4U3/r8kHP+Gibhbz1pBf2",
+	"9Y4mL24wV5Rr7TldhHl7BAud54uglTuo8L+6jjLWzdosWPdFZq33at/0Zaa4AxMq942ayPa097tLcy8n",
+	"sWx3ckBRfMzrFq972qM/D8nTEca4YQSbnktlwOeMtStnGGww/OSk/V16RHlsa2sSZbEeb3qrBlGfrXZA",
+	"pelUA45a+lB9YdUG6qDcBqutRLfo2dnLqpO0iwSht2brUx1qKTbvfY05c5W1PajdID4tLJZuqsgutbyw",
+	"tlMo2WKbVruMfshLDUUVVqieiXorhXrGkhWd3398etAex/JOttkIscIYKHSaLKiA8gZmzrhCByliHuC+",
+	"q15pUYwmCy7wE0JTLd1nuuT+FwmZYUlFzFXF9FojXW1H/9Yf7ehS2QLb5QgBnMC1+2z19p8zrftXe2I3",
+	"GVdMH5nuCuY+LDJJme+KJNPcMJIwmqRcMN1VS687LzWWWcuxv5HikVVRyheNaXNGkowqg9uyZb+5IBMl",
+	"l5opsmALqVadyWqg2h9uo9jbZUWlQ2kD00qcpr+eJ4tBNHgG/zzBf5+O8Of5IBocwj9P2kM0ajk8pQGB",
+	"xQyiATKY7k+LPJueJoUeftIp6yeW8XayU49hBkqJJCHJY+YpbetOs365Hv2zUFTILNrCsVmUydW2uYAZ",
+	"+CVWMkHcsbVCUOEa2kTlQg4cyG2WfhhJqO/7aVMYUc/kopQcJAh1sR6GuB1ogsEvpRCUsdg2BgVn25g9",
+	"WiS9sRtshTcWGw3q610mf2rHWc3iXHGzOoebtACtLfU7kfKKs86D/ZsxGVhJiHudxPj+kLyWMoNQepKw",
+	"a5bKzIrOsNG/XVycAQnSJI0v3Wehfbj9vOjqfXn5N6nNo+LNYvmu2Q12z+ZiKluTp0HQVNgUQvtrg5xc",
+	"uIOwZCTBwkf2Wduor585Wfla+K6okKv+GIYlXBNvacJgwEdcQHRRMa20HC6qtnqIak0hcBGBtQHDK5ab",
+	"MYU6hRRkpqgo9TLyywQ26RZYPm8mrrmSAn8uF0kWEr+IiJa+Xmr5mEyuBDkcPXVNe4Zjgc2YiO+KTnIM",
+	"zHlMM24v8oTGc/boxLn9hHyEBmULrU4AAmfpSRErfHT2yhZItRx2MBoeDkdec6EZhxaYw9HwqeVAc4RI",
+	"mO+xPyP4w6zNXvjOI6epCBFD8lYl2Ihmsio8ROSFxzrX54FQEZpOseJC5BJBNJwSkJoBeESO/HJgncDC",
+	"DFO6U2kqXnlsG+3fRhtfPJoaplC/qjSlPxiN1jSk79eIvtzDvKUZPfh3IR4CNV+3X1TJDkejrqHDWosu",
+	"9/D+k57vP+33/pN+7z/rOX5oz7r1N+VSxwgvVfKinfK9PRiHLK+S7dMLbVLxGRdDcoQtOjRYKRZSG/Lk",
+	"O/ITP4bb+/v52zfDsbABgR7IW9jV4ehHMmExzTULuGIjB12G/1g0sOEE444cKBWaybFMVncGqCVH3W1V",
+	"lPD+siqKPLlrFGlDD/eIuMCrLxMzRj/uFZMOnzzr9/7Bj18yplpYJrSKrfhShQk9/hiyd26tP7gPCzjy",
+	"3yJ1z6iJ53dKB85znVkzCsSVyCumfaFuJ/g4PdTtYSxgzCvGMm27RXEDfA8SimFajrmfUgWDmLbDwxAL",
+	"zdJrpn1cr686eDj6sY1S2ICb/VIKN7qdajtiMbpPYuEiM79QYnH4myYu90wsHJqBjUkxVCLW0w7fx6VL",
+	"gD0BLUmjawF8TASrCBkO0uqR0wa9VCpc7xAs6I+tGNC4GnnzEXmbMWG/sew7ZVNDMKniZYnbHxwAORmL",
+	"oKX6NV4aKS9TSMotyo265vtzmSagOaNhbuXn8AG21Njsghbs/yszR0UrmxrFRB3wQ86w9ZpTAReFpbNA",
+	"32hLVAxuv9uofs6YjJFnsGYjE7qK7H9eE0iCTlpbTxayd7cjBrWmRc2FvLX1Qbn2yTxts4a6cVtNWumL",
+	"sFfVwV9lC61DK657/nUQur6E6+CgJ+E6+JIJnb1rm2dlCY1H+yIXDVXlkgsBHQqPuGihg970USKETUoR",
+	"XtonDNd6YrWAMjwJvsuw8gcluD8QXbA0BWbS0hfVpYOhdwJE0blcWubyodJWrAFTaNJCzoYEvAXEHn8o",
+	"N8/aQuHuoV0fPKuq1+SECgKlMjxvWUqy4CIH75O10PnFRJVSVOVOYLVG5zZnjwnjcx/ZjWFoSiy1OgM+",
+	"gXg3K6GNm7E4YxgYtqhkPpsX3XNL5j9YR2FwxOSZcrolPMaC1jjSkLyR1lzGtYsiHY7FG4nupkUmATmf",
+	"O60jdA71+/dijJFLqvzmsQ479hFHEMB6IrHUBm2VcTNF0CgUfqgvMkvTFLIlX1aNGTBWOITLSa5Xrqwc",
+	"FdZfGNZU1YlgW65QqN26E5jqI+K6L+26pRoLRQ2zv/pK7UKW9m0B3R8IyHXPRgehoacVwcLYvs6lVKU/",
+	"cgE4lzLMVoXPn3Z9LqS5LMA5Kj25YqtLxcCFUh89F0VONS7usGt0wxcM5ElYBBw0nk/x2AHnpWsRXq/2",
+	"6k9ZyKU1JPvr8EAtlW1L+5wIB2cYDMiEaRMtj/RVlWHsQa9sdLe+b93SL+AISUO33GUJR5mocFPNJXmw",
+	"U+3BTrVfCe7Z6PA+mfWRvqq7qbBfeAApOW1nyW08uFyfLWFAunZnwu0WbOfamuYKiQibTllsmn6bFzh5",
+	"s+lzA2sP25O0ap60ggdbf64fxD93aP8gLPaHP3tToWthF7RZMgdOSw6CWQBWOZ3CIlqtLBduTOyUfY0F",
+	"xmEE4MZv5EQmK+TSmtnZPezaDIRKiFFke8pcM4FO5LKpdNhq/NgMd/tQbYqKh638wrUwh2RW4LuebwQx",
+	"wIP4g+NvFwshaDLWNF4S2NtBGcQgmDLL71BHaXgAX7ruMMLbEAsVqyYAr1NLsP3nTFqthBq/s4g48Y7d",
+	"ZEwUzViv2MqWRGHK6SUOAV36mWsPz5KiZhh1Le2ZfwfzPKDKUhaqiEzXifpWxrXC2Vh4I6ZtfiRgMIxw",
+	"cKVlbCRQVQS1NP2q6L9pFPcie1XmHoti2qLT/aVvgubnLrfvF7LWvb9Nqj2n1x3Mao/i7QnSgc8m3G4i",
+	"VzZC2xKrB0H2C3SgzqV0lsISxevi37ZcAjJv1PYixDdA5JI9oCRS5mb+OIWk9bu35hyWCSUuQUljGwAj",
+	"6paD3IB26hwDj1uCg3B9+8HSRsL+VmjaIs3iQHYPDDweVfkVW9NR0RnjN4gGc0YT9N18HJwz86gIFiw2",
+	"Ug82vP0K5IevI9zBxXwOnv/6viKt8BnWybemnE43pkNCmZtPxsI25IFxtwFhF6TvIhySDSrY7xZi75n+",
+	"v8PbIKakWZSjbW06ABJ8S0tqcKWLzIsuz5C7930qT36K1jAOjBUO0cv3ASFf9o3/iyk+dQ3vKhHUrlWT",
+	"YnpeZL34RJeQyloFkgIcJtI8UrnojpaA4FRu2KJol+ockL5Aazl7vJS3CWqKr1eU0RkXCCEg14cvuQ4d",
+	"jFFlWFI9FtZY4AYcktB8ulQHOUTyWzUp6oqyBAWiCONKymOULfDRWPi3dNkNid5WrkkurgTEJ7eoDhBx",
+	"alO+92plKPWj2+Q71aVsy6/ElHDwZRNi2gU6wQvT7lB1N1VBxTVoWATXYxwsUHrDFyyyVoZXL8Bma6MC",
+	"0XvYDBXwDkYIPUQcswmCGLvfBdi/7bD7Y7lVyP1XhCr3H26/dVhKdMeKZMPkVkr1som2dshXLwIPsJYx",
+	"ck6vgeXQMJvFpsBVEDEJJbaMcd3Xrlo9I4iTJf/qRPZ1qHfE+0NFjv0oudU2Pfca7A+bakFKKE+Nhqfh",
+	"4Heow963zRy6SlLfYqKEB9vGlwHWP/44kT42v5VtWWkvDFlz7YRA9hAnczg6tC1ugpAY0BIzNFs9Ph5H",
+	"9sdGusykQCJ+j4GXn0PIolVQ6mYzveSVYxnyQ/J9c6dQfBS5wQLyUWquly2q7XsXjGui6ON2MEDojnGt",
+	"M7Vkr0zp86SUrGFJPpWEVO4QRHgugO9re97QgOAh2+Q3zxffsSylMasgPPWRi9vRoDYO+ZjmCTdrrCwx",
+	"cGPf9KLe+EkuMuqpkGKxVEk5JtyXQJCFKzi03SZnRQcobCQt5FhgBYSKKQaMOBXLS5XkHCLJmUhziS9d",
+	"evNMe/rJsTRHuNv94qudo4MzY0Us3GcEdQuDT/qrwdKv1IyC92a9knh7riRpueXZ7ky+FTEzmmvWP7m0",
+	"JDh8gl4bgrCFJBAUZZkMoKXNE8WiTKitiloVS3zRRRPZXDHbgoESxRA9O/PQOVACtUjBrVozx6JR1Zre",
+	"SzmmtRIrQAa0kVnWTgDO4Dz3L5LbMpsN3D+Ri4Ur9WFjvx9Y8m+eOBynMr4igi2xJS+3+VDU5w1YktCK",
+	"2qUqrx2lTDyMH7bAeIXVhY7QobGHRbIO/uerxu4ZB9wsLXjgHoGAjyTVBvRMVkVPswcm+MUywVId2v1q",
+	"vZ1Ys/iCOCKGxhT1o1A2tgk+dqXJ5+J073D6B1b3wOruLiEkhebyDVaHMqr1udMZ5aKL3+VrQzocKH0W",
+	"YD2vuUcf+M9vwZf9GbgPilWfi/kMyV3ZacfCG2oDN/HDYrZoymNTuOxLwuVElpNinxNVvRQjyVQikeCm",
+	"lqY1Fq187y2sFFdgS5QgU3OOP5/7GpHUNSi6pBN5zS6xm8nlgt7Ak2TGVFg0+cZ2McA0XFfMmvj0U9cF",
+	"sCojf4vd2YQtGGuTdiNcheW/UcFmMQtYG5qyy3AHWDjFLqeWNes6EAeBAIs6Fn1evcngMuEaPkkiD7GY",
+	"sjuVuUgwELr061jA71xc5trm6Ni9+r98U3Lvhoosc66JPxJRWNdD6LVULkQK5Qi7tro2D19y8y204tXl",
+	"oxuLlFGooMqN4wGRi/dykgdJXbd3W++0LbsBxtmvFxlm+Az2+m5Oo8yDULRfk/wXzcfOiwCODbyryItw",
+	"CS9lg3+HkAWI/OUoR0eOkmi+yFNsQh1oijZ05TZmqYZP8feV3rkhuTA8Ldq1flbD4bmR2YMy9aBM3Rkd",
+	"OHXSV6YkNi/wAm0HYpvQAKTVWPiGLVHE40qXJLe7NB26oMvQqmPXyMumNwyR+xr6eXgVLAMBS+baNWLu",
+	"qImGC68URVvQG9sb5eDJ4feHPzz97vD7DS1T9xzhiae1TZinvd4HvfMLDiQtqp19BsXTTv74o+uCfbuD",
+	"1wA/LdSJIiUZNuPYNr7jv+MaIrc7fAgI2YN7wJ4uH7rVKR4Q5ss01Ejhbmjv+LI5mD+0hA+o5bXvR1v0",
+	"E6AJmbp6CbXIF1+CgFu5GDMbfHgO9T5y7A9GjrqqjVxUkofGgtbry42qLY+ejWAkjblOroFDqGdQzmTq",
+	"SAeqNc7dqwuwNldXglCppo6OiEyTQo55yBC6P+4WYlgCuG3I17cJOgCMe0+fsE42b1Er8EGVquiNxQka",
+	"EYswVBX2cmn750S2lMClAuRxVSYbdjjyTS2fT+UC5NAQpwZo/m13SkQN6vfXCqE+0T1nSbRO31Wqw93D",
+	"Q62Or8B8BWGapmiF5PqI1yPhGuGmDZb7+COrgpCTaj+1OFxb7U9HBpyhXNpw1npzabRyR77zyVhwo0Os",
+	"g60QFEodeXgO9U99vLuzsYcA1xYyYauatZGJTcUO3LvEnlDyG6w392Ah2qH+XQtaFZbhwH97ic6ndcxb",
+	"Jxu3IepjnPf5xzuY915SLzMqWIqd2tyAWFhMrhHqXWUujTShaI2CGJat6oK7M51RfaVtI4VwY5Vi1+72",
+	"aJYpCXwR/riEzGczJCfBB+q7BF6xVeEVtKXMbC3gb6olEcfCvQQQwdKp30Is89S69BJFl98W7kSosiEV",
+	"tOu1f2sVj6IW2ajD3dlWjDdJ/GVDm769S0GhF+D9S0Bh6i7pB+/RV5tAdw72ZH0g0b8/6eko8UZ/2yfG",
+	"ITEV0BLRkQJbhvBTRSmk0MWDn9hqf/JVKSzB11Uvx0NibW8ICLkI5G4srP8vUMKa4FRy/eUaDSa2gxVH",
+	"ZVVtIVh5qrNJqPqJrR4Eqt+ZQIVo12HUuxNhKtr6I8TLkvTlusQ+dgGWGyuuhF2g7KNYzEBBwHZGYN4P",
+	"j23GmetRWC3Ggg1p11djGYtSORbykqewB0j8m3DBnvveyKWANJqmTjhZQNgQW2gSU4V9LgDHmcoM4UIb",
+	"NBVPrRw0lykjht2YLuPl3+3ZnLqj2Xfxl4av8hfMbIQYNy4S4vpDY4NbIq2AB6uPCNVkqbgxzEZE8JmQ",
+	"CpVEqjudmfBl3ZUZ2jqPRpvbPHf0dm5vqmXobOtmUu7UL+ia8T6hPVXTI4xeAzhNC5iKTZkiRoKEjPCG",
+	"3c6A/bj+275VaanRmWvjjeDtennTde21nFdt6x0Ej0Jz+S9REcBUWembiXVNC9hZmbPSQL79OmslPOnW",
+	"kxnZa6p9OsYdSG3jF0cYeKh/9AmG/Urf8TUtG+5aD//usGrD37YC0q5FjWB/d1PVqMRn9qW5uilO3Fj3",
+	"rLlWNtiCgG+kYQ+1ju651lEZT7cu4lATFx9/hB/uStNDcdkWI8NFYXJPKYLyEMu6VNe7fV0X/G7Lwi64",
+	"kiZebtLtEI5/P8rdl82QzphaUHg19Qp3X6CPuqp43TkItsU8rYe+0b0R5wsnGT/A7L2V9uoJpT3NB5Zi",
+	"332Vr+8OWxwhe6/ydR/swBbhuj8x7fMU/dpKSnso//U7Lv9lGLY521V4tHmB28Y+otsvEBfqutoSRlXK",
+	"mSrVQrcvbl8G/cArgGOBccot6ZSvTCVwEvuSUI3lFWziQJfJ8Ge3xQZRru4UmsSX07/LdclyzchrPpsb",
+	"3ESR1anJ31YZUyn/kPPEP+gyvrgu9gXi0zR9O+1kD43+9e9LoDPAYLQ9m2jswXXFbNqnwZqAN/YQrXmP",
+	"Rh2Hur5ELhXW+lmEZpI5n82ZNiF1uozDkKGtCzqQSWWmMuWyu1DuIoSEJnw6ZYoJg82arLnV4iZNEpYQ",
+	"I2cY8DAkpzSek5mSeUZiec2Udp2gYcVyGvo9VRoxMG2DLbiBOAppaGpnsL5BGhui80WAOx+dlXJtGFrk",
+	"wct4HMrbL1lYnA/yclUG/ac+hHqFs9hxxmKSW8MR0kvPXFFcsbXMplL5+DEsa2jd/H41MRXw8YRhdnyJ",
+	"MNbqJtYp5Fg0SORzwhuUj2RUQd8nOImOEodn4UL3SCGKSTpMuPbqQ2OOBeagwLWAdPLQAeIeNRhXCCEK",
+	"2bc65On7Qk5pun2x/Fr7qI8D17fFd1P69f3t+9v/PwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

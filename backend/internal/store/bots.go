@@ -12,13 +12,25 @@ import (
 // ErrRevisionConflict reports an update based on an outdated copy.
 var ErrRevisionConflict = errors.New("resource changed since it was read")
 
-const botColumns = `id,owner_id,revision,name,mode,market,capital_usd::text,strategy,risk,created_at,updated_at`
+const botColumns = `id,owner_id,revision,name,mode,market,capital_usd::text,strategy,risk,exchange_account_id,exchange_key_id,created_at,updated_at`
 
 func scanBot(row pgx.Row) (bots.Bot, error) {
 	var b bots.Bot
+	var accountID, keyID *string
 	err := row.Scan(&b.ID, &b.OwnerID, &b.Revision, &b.Settings.Name, &b.Settings.Mode, &b.Settings.Market,
-		&b.Settings.CapitalUSD, &b.Settings.Strategy, &b.Settings.Risk, &b.CreatedAt, &b.UpdatedAt)
+		&b.Settings.CapitalUSD, &b.Settings.Strategy, &b.Settings.Risk, &accountID, &keyID, &b.CreatedAt, &b.UpdatedAt)
+	if accountID != nil && keyID != nil {
+		b.Settings.Exchange = &bots.Exchange{AccountID: *accountID, KeyID: *keyID}
+	}
 	return b, classify(err)
+}
+
+// exchangeColumns are null for paper bots.
+func exchangeColumns(exchange *bots.Exchange) (accountID, keyID *string) {
+	if exchange == nil {
+		return nil, nil
+	}
+	return &exchange.AccountID, &exchange.KeyID
 }
 
 // Every bot query takes the owner, so a caller can only reach its own rows.
@@ -28,9 +40,10 @@ func (s *Store) CreateBot(ctx context.Context, ownerID string, settings bots.Set
 	if err != nil {
 		return bots.Bot{}, fmt.Errorf("generate bot ID: %w", err)
 	}
-	return scanBot(s.pool.QueryRow(ctx, `INSERT INTO lab_bots(id,owner_id,name,mode,market,capital_usd,strategy,risk)
-		VALUES ($1,$2,$3,$4,$5,$6::text::numeric,$7,$8) RETURNING `+botColumns,
-		id, ownerID, settings.Name, settings.Mode, settings.Market, settings.CapitalUSD, settings.Strategy, settings.Risk))
+	accountID, keyID := exchangeColumns(settings.Exchange)
+	return scanBot(s.pool.QueryRow(ctx, `INSERT INTO lab_bots(id,owner_id,name,mode,market,capital_usd,strategy,risk,exchange_account_id,exchange_key_id)
+		VALUES ($1,$2,$3,$4,$5,$6::text::numeric,$7,$8,$9,$10) RETURNING `+botColumns,
+		id, ownerID, settings.Name, settings.Mode, settings.Market, settings.CapitalUSD, settings.Strategy, settings.Risk, accountID, keyID))
 }
 
 func (s *Store) Bot(ctx context.Context, ownerID, id string) (bots.Bot, error) {
@@ -50,10 +63,12 @@ func (s *Store) ListBots(ctx context.Context, ownerID, after string, limit int) 
 
 // UpdateBot replaces the settings if revision is still the stored one.
 func (s *Store) UpdateBot(ctx context.Context, ownerID, id string, revision int64, settings bots.Settings) (bots.Bot, error) {
+	accountID, keyID := exchangeColumns(settings.Exchange)
 	b, err := scanBot(s.pool.QueryRow(ctx, `UPDATE lab_bots
-		SET name=$4, mode=$5, market=$6, capital_usd=$7::text::numeric, strategy=$8, risk=$9, revision=revision+1, updated_at=now()
+		SET name=$4, mode=$5, market=$6, capital_usd=$7::text::numeric, strategy=$8, risk=$9,
+			exchange_account_id=$10, exchange_key_id=$11, revision=revision+1, updated_at=now()
 		WHERE id=$1 AND owner_id=$2 AND revision=$3 RETURNING `+botColumns,
-		id, ownerID, revision, settings.Name, settings.Mode, settings.Market, settings.CapitalUSD, settings.Strategy, settings.Risk))
+		id, ownerID, revision, settings.Name, settings.Mode, settings.Market, settings.CapitalUSD, settings.Strategy, settings.Risk, accountID, keyID))
 	if !errors.Is(err, ErrNotFound) {
 		return b, err
 	}

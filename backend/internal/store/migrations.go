@@ -67,6 +67,14 @@ CREATE INDEX lab_journal_entries_owner ON lab_journal_entries (owner_id, day, cr
 	daily_questions integer NOT NULL CHECK (daily_questions BETWEEN 1 AND 1000),
 	updated_at timestamptz NOT NULL DEFAULT now()
 )`,
+
+	// The account and the key live in the execution plane, so these are references that nothing here can check.
+	`ALTER TABLE lab_bots DROP CONSTRAINT lab_bots_mode_check;
+ALTER TABLE lab_bots ADD CONSTRAINT lab_bots_mode_check CHECK (mode IN ('paper','testnet'));
+ALTER TABLE lab_bots ADD COLUMN exchange_account_id text CHECK (exchange_account_id <> '');
+ALTER TABLE lab_bots ADD COLUMN exchange_key_id text CHECK (exchange_key_id <> '');
+ALTER TABLE lab_bots ADD CONSTRAINT lab_bots_exchange CHECK (
+	(mode = 'testnet') = (exchange_account_id IS NOT NULL) AND (mode = 'testnet') = (exchange_key_id IS NOT NULL))`,
 }
 
 // Migrate applies the pending versions atomically. Call with a dedicated migration role.

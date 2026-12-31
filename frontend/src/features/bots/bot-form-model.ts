@@ -1,6 +1,8 @@
 import { z } from "zod"
-import type { BotSettings, MarketList } from "@/api/generated/types.gen"
-import { zBotSettings, zTimeframe } from "@/api/generated/zod.gen"
+import type { BotMode, BotSettings, ExchangeAccountList, MarketList } from "@/api/generated/types.gen"
+import { zBotMode, zBotSettings, zTimeframe } from "@/api/generated/zod.gen"
+import { findAccount } from "@/features/exchange/model"
+import { modes } from "@/features/portfolio/modes"
 
 export const timeframes = zTimeframe.options
 
@@ -9,6 +11,9 @@ const timeframeMinutes = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h
 // Fields hold what the user typed. Percentages are shown as 0,5 and sent as the fraction 0.005.
 export const newBotValues = {
   name: "",
+  mode: "paper" as BotMode,
+  accountId: "",
+  keyId: "",
   market: "",
   capitalUsd: "1000",
   entryTimeframe: "5m",
@@ -31,9 +36,12 @@ export type BotFormValues = typeof newBotValues
 const text = (value: number) => String(value).replace(".", ",")
 const percent = (fraction: number) => text(Math.round(fraction * 1e6) / 1e4)
 
-export function botFormValues({ name, market, capitalUsd, strategy, risk }: BotSettings): BotFormValues {
+export function botFormValues({ name, mode, exchange, market, capitalUsd, strategy, risk }: BotSettings): BotFormValues {
   return {
     name,
+    mode,
+    accountId: exchange?.accountId ?? "",
+    keyId: exchange?.keyId ?? "",
     market,
     capitalUsd: capitalUsd.replace(/\.00$/, "").replace(".", ","),
     entryTimeframe: strategy.entryTimeframe,
@@ -73,6 +81,9 @@ const count = numeric(/^\d{1,10}$/, 1, 2 ** 31 - 1, "Inserisci un numero intero 
 // The ranges match the API contract, which checks them again.
 export const botFormSchema = z.object({
   name: z.string().trim().refine((value) => zBotSettings.shape.name.safeParse(value).success, "Inserisci un nome di al massimo 64 caratteri."),
+  mode: zBotMode,
+  accountId: z.string(),
+  keyId: z.string(),
   market: z.string().trim().toUpperCase().refine((value) => zBotSettings.shape.market.safeParse(value).success, "Inserisci il simbolo del mercato, per esempio BTC."),
   capitalUsd: z.string().trim().transform((value) => value.replace(",", "."))
     .refine((value) => zBotSettings.shape.capitalUsd.safeParse(value).success && Number(value) > 0,
@@ -91,6 +102,10 @@ export const botFormSchema = z.object({
   maxDailyTrades: count,
   leverage: count,
 }).superRefine((values, context) => {
+  if (values.mode === "testnet") {
+    if (!values.accountId) context.addIssue({ code: "custom", path: ["accountId"], message: "Scegli il conto su cui lavora il bot." })
+    else if (!values.keyId) context.addIssue({ code: "custom", path: ["keyId"], message: "Scegli una chiave solo per questo bot." })
+  }
   const entry = timeframeMinutes[values.entryTimeframe], trend = timeframeMinutes[values.trendTimeframe]
   if (trend <= entry || trend % entry !== 0) {
     context.addIssue({ code: "custom", path: ["trendTimeframe"], message: "Scegli un periodo più lungo di quello di ingresso." })
@@ -103,15 +118,23 @@ export const botFormSchema = z.object({
   }
 })
 
-/** Adds the rules of the venue. Without a reading there is nothing to check, and the bot is checked when it starts. */
-export function botFormSchemaFor(markets: MarketList | undefined) {
-  if (!markets) return botFormSchema
-  return botFormSchema.superRefine(({ market, leverage }, context) => {
+/** Adds the rules of the venue and of the saved accounts. What could not be read is not checked here, but when the bot starts. */
+export function botFormSchemaFor(markets: MarketList | undefined, accounts?: ExchangeAccountList) {
+  return botFormSchema.superRefine(({ mode, accountId, keyId, market, leverage }, context) => {
+    if (mode === "testnet" && accounts && accountId) {
+      const account = findAccount(accounts, accountId)
+      if (!account) {
+        context.addIssue({ code: "custom", path: ["accountId"], message: "Questo conto non esiste più. Scegline un altro." })
+      } else if (keyId && !account.keys.some((key) => key.keyId === keyId)) {
+        context.addIssue({ code: "custom", path: ["keyId"], message: "Questa chiave non esiste più. Scegline un’altra." })
+      }
+    }
+    if (!markets) return
     const venue = findMarket(markets, market)
     if (!venue) {
-      context.addIssue({ code: "custom", path: ["market"], message: `Lighter non ha un mercato ${market} attivo.` })
+      context.addIssue({ code: "custom", path: ["market"], message: `${modes[mode].venue} non ha un mercato ${market} attivo.` })
     } else if (leverage > venue.maxLeverage) {
-      context.addIssue({ code: "custom", path: ["leverage"], message: `Per ${market} Lighter consente al massimo ${venue.maxLeverage}.` })
+      context.addIssue({ code: "custom", path: ["leverage"], message: `Per ${market} ${modes[mode].venue} consente al massimo ${venue.maxLeverage}.` })
     }
   })
 }
@@ -123,10 +146,11 @@ export function findMarket(markets: MarketList | undefined, market: string) {
 
 export function botSettings(values: BotFormValues): BotSettings {
   const {
-    name, market, capitalUsd, riskPerTrade, maxDailyLoss, maxDrawdown, maxDailyTrades, leverage, takeProfitR, ...strategy
+    name, mode, accountId, keyId, market, capitalUsd, riskPerTrade, maxDailyLoss, maxDrawdown, maxDailyTrades, leverage, takeProfitR, ...strategy
   } = botFormSchema.parse(values)
   return {
-    name, mode: "paper", market, capitalUsd,
+    name, mode, market, capitalUsd,
+    ...(mode === "testnet" ? { exchange: { accountId, keyId } } : {}),
     strategy: { kind: "emaAtrPullback", ...strategy, ...(takeProfitR === undefined ? {} : { takeProfitR }) },
     risk: { riskPerTrade, maxDailyLoss, maxDrawdown, maxDailyTrades, leverage },
   }

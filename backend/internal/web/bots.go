@@ -83,18 +83,29 @@ func botSettings(in contract.BotSettings) (bots.Settings, error) {
 	if err := risk.Validate(); err != nil {
 		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_risk"}
 	}
-	return bots.Settings{
+	settings := bots.Settings{
 		Name: in.Name, Mode: string(in.Mode), Market: in.Market, CapitalUSD: in.CapitalUsd, Strategy: strategy, Risk: risk,
-	}, nil
+	}
+	if in.Exchange != nil {
+		settings.Exchange = &bots.Exchange{AccountID: in.Exchange.AccountId, KeyID: in.Exchange.KeyId}
+	}
+	if err := settings.Validate(); err != nil {
+		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_exchange"}
+	}
+	return settings, nil
 }
 
 func botResponse(b bots.Bot) contract.Bot {
 	strategy, risk := b.Settings.Strategy, b.Settings.Risk
+	var exchange *contract.BotExchange
+	if b.Settings.Exchange != nil {
+		exchange = &contract.BotExchange{AccountId: b.Settings.Exchange.AccountID, KeyId: b.Settings.Exchange.KeyID}
+	}
 	return contract.Bot{
 		Id: b.ID, Revision: int(b.Revision), CreatedAt: b.CreatedAt.UTC(), UpdatedAt: b.UpdatedAt.UTC(),
 		Settings: contract.BotSettings{
 			Name: b.Settings.Name, Mode: contract.BotMode(b.Settings.Mode), Market: b.Settings.Market,
-			CapitalUsd: b.Settings.CapitalUSD,
+			CapitalUsd: b.Settings.CapitalUSD, Exchange: exchange,
 			Strategy: contract.EmaAtrStrategy{
 				Kind:           contract.EmaAtrStrategyKind(strategy.Kind),
 				EntryTimeframe: contract.Timeframe(strategy.EntryTimeframe), TrendTimeframe: contract.Timeframe(strategy.TrendTimeframe),

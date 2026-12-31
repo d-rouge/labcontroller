@@ -46,7 +46,7 @@ func TestPortfolioEqualsTheSumOfItsBots(t *testing.T) {
 		}
 	}
 	got := portfolio()
-	if len(got.Groups) != 1 || got.Groups[0].Mode != contract.Paper || len(got.Groups[0].Bots) != 3 {
+	if len(got.Groups) != 1 || got.Groups[0].Mode != contract.BotModePaper || len(got.Groups[0].Bots) != 3 {
 		t.Fatalf("groups: %+v", got)
 	}
 	totals := got.Groups[0].Totals

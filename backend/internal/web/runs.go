@@ -28,6 +28,22 @@ var refusals = map[string]apiError{
 	"bot_stopped":              {http.StatusConflict, "bot_stopped"},
 	"ledger_conflict":          {http.StatusConflict, "ledger_conflict"},
 	"connection_limit":         {http.StatusConflict, "connection_limit"},
+	"invalid_request":          {http.StatusBadRequest, "invalid_request"},
+	"invalid_name":             {http.StatusBadRequest, "invalid_request"},
+	"invalid_address":          {http.StatusBadRequest, "invalid_address"},
+	"invalid_key":              {http.StatusBadRequest, "invalid_key"},
+	"account_key_refused":      {http.StatusBadRequest, "account_key_refused"},
+	"key_not_authorized":       {http.StatusBadRequest, "key_not_authorized"},
+	"mainnet_disabled":         {http.StatusForbidden, "mainnet_disabled"},
+	"account_not_found":        {http.StatusNotFound, "account_not_found"},
+	"key_not_found":            {http.StatusNotFound, "key_not_found"},
+	"exchange_disabled":        {http.StatusConflict, "exchange_disabled"},
+	"account_exists":           {http.StatusConflict, "account_exists"},
+	"key_exists":               {http.StatusConflict, "key_exists"},
+	"account_in_use":           {http.StatusConflict, "account_in_use"},
+	"key_in_use":               {http.StatusConflict, "key_in_use"},
+	"market_in_use":            {http.StatusConflict, "market_in_use"},
+	"limit_reached":            {http.StatusConflict, "limit_reached"},
 	"ledger_unreadable":        {http.StatusBadGateway, "ledger_unreadable"},
 	"venue_unavailable":        {http.StatusBadGateway, "venue_unavailable"},
 }
@@ -191,6 +207,14 @@ func (s *api) GetBotResults(ctx context.Context, req contract.GetBotResultsReque
 	return contract.GetBotResults200JSONResponse(results), nil
 }
 
+func (s *api) GetBotAudit(ctx context.Context, req contract.GetBotAuditRequestObject) (contract.GetBotAuditResponseObject, error) {
+	var audit contract.BotAudit
+	if err := s.readBot(ctx, "GetBotAudit", req.BotId, nil, &audit, "audit"); err != nil {
+		return nil, err
+	}
+	return contract.GetBotAudit200JSONResponse(audit), nil
+}
+
 func (s *api) ListBotTrades(ctx context.Context, req contract.ListBotTradesRequestObject) (contract.ListBotTradesResponseObject, error) {
 	size := defaultPageSize
 	if req.Params.Limit != nil {
@@ -215,13 +239,17 @@ func (s *api) GetBotTrade(ctx context.Context, req contract.GetBotTradeRequestOb
 	return contract.GetBotTrade200JSONResponse(trade), nil
 }
 
-func (s *api) ListMarkets(ctx context.Context, _ contract.ListMarketsRequestObject) (contract.ListMarketsResponseObject, error) {
+func (s *api) ListMarkets(ctx context.Context, req contract.ListMarketsRequestObject) (contract.ListMarketsResponseObject, error) {
 	client, err := s.bots()
 	if err != nil {
 		return nil, err
 	}
+	mode := contract.BotModePaper
+	if req.Params.Mode != nil {
+		mode = *req.Params.Mode
+	}
 	markets := contract.MarketList{Items: []contract.Market{}}
-	if err := client.Get(ctx, "/markets", &markets); err != nil {
+	if err := client.Get(ctx, "/markets?"+url.Values{"mode": {string(mode)}}.Encode(), &markets); err != nil {
 		return nil, s.controllerError(ctx, err, "ListMarkets")
 	}
 	return contract.ListMarkets200JSONResponse(markets), nil

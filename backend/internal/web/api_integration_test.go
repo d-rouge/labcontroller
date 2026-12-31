@@ -3,6 +3,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -41,6 +42,7 @@ type harness struct {
 	controller *controllertest.Fake
 	server     *httptest.Server
 	helper     *assistanttest.Fake
+	logs       *bytes.Buffer
 }
 
 func setup(t *testing.T) harness {
@@ -118,8 +120,9 @@ func setup(t *testing.T) harness {
 	helper := assistanttest.New()
 	service := httptest.NewServer(helper)
 	t.Cleanup(service.Close)
+	logs := &bytes.Buffer{}
 	return harness{
-		handler: newHandler(t, repository, nil, client, newAssistant(t, service.URL)), db: db, repo: repository,
+		handler: newHandler(t, repository, nil, client, newAssistant(t, service.URL), logs), logs: logs, db: db, repo: repository,
 		controller: fake, server: server, helper: helper,
 	}
 }
@@ -135,17 +138,17 @@ func newAssistant(t *testing.T, address string) AssistantOptions {
 
 func newAuthHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount, client *controller.Client) http.Handler {
 	t.Helper()
-	return newHandler(t, repository, environment, client, AssistantOptions{Limits: assistant.NewLimits(), Services: services.NewConnector("http://127.0.0.1:1")})
+	return newHandler(t, repository, environment, client, AssistantOptions{Limits: assistant.NewLimits(), Services: services.NewConnector("http://127.0.0.1:1")}, io.Discard)
 }
 
-func newHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount, client *controller.Client, helper AssistantOptions) http.Handler {
+func newHandler(t *testing.T, repository *store.Store, environment *auth.EnvironmentAccount, client *controller.Client, helper AssistantOptions, logs io.Writer) http.Handler {
 	t.Helper()
 	ctx := t.Context()
 	service, err := auth.NewService(repository, time.Minute, time.Hour, environment)
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := NewAPI(ctx, service, repository, client, helper, slog.New(slog.NewTextHandler(io.Discard, nil)), testOrigin)
+	api, err := NewAPI(ctx, service, repository, client, helper, slog.New(slog.NewTextHandler(logs, nil)), testOrigin)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -37,6 +37,7 @@ var permissions = map[string]auth.Permission{
 	"ListBotTrades":      auth.ManageBots,
 	"GetBotTrade":        auth.ManageBots,
 	"ListMarkets":        auth.ManageBots,
+	"GetBotAudit":        auth.ManageBots,
 	"GetPortfolio":       auth.ViewPortfolio,
 	"GetAnalysis":        auth.ViewPortfolio,
 	"ListJournalEntries": auth.ManageJournal,
@@ -49,6 +50,12 @@ var permissions = map[string]auth.Permission{
 	"ListAccounts":       auth.ManageAccounts,
 	"CreateAccount":      auth.ManageAccounts,
 	"UpdateAccount":      auth.ManageAccounts,
+
+	"ListExchangeAccounts":  auth.ManageBots,
+	"CreateExchangeAccount": auth.ManageBots,
+	"DeleteExchangeAccount": auth.ManageBots,
+	"AddExchangeKey":        auth.ManageBots,
+	"DeleteExchangeKey":     auth.ManageBots,
 
 	"GetAssistantSettings":    auth.UseAssistant,
 	"SaveAssistantSettings":   auth.UseAssistant,

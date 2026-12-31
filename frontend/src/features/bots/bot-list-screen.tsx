@@ -5,6 +5,7 @@ import type { BotRun } from "@/api/generated/types.gen"
 import { PageHeading } from "@/components/page-heading"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { modes } from "@/features/portfolio/modes"
 import { formatUsd } from "./format"
 import { LoadFailure, Loading } from "./load-status"
 import { botListQuery, botRunsQuery } from "./queries"
@@ -32,7 +33,7 @@ export function BotListScreen({ scope, after }: { scope: string; after?: string 
           <>
             {data.items.length === 0 ? (
               <p className="rounded-xl bg-card p-6 text-muted-foreground ring-1 ring-foreground/10">
-                {after ? "Non ci sono altri bot." : "Non hai ancora creato nessun bot. Il primo simula le operazioni, senza usare denaro reale."}
+                {after ? "Non ci sono altri bot." : "Non hai ancora creato nessun bot. Per cominciare creane uno in modalità paper, che simula le operazioni."}
               </p>
             ) : (
               <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
@@ -44,7 +45,7 @@ export function BotListScreen({ scope, after }: { scope: string; after?: string 
                         {settings.name}
                       </Link>
                       <p className="text-sm text-muted-foreground">
-                        {settings.market} · Paper · {settings.strategy.entryTimeframe} su {settings.strategy.trendTimeframe}
+                        {settings.market} · {modes[settings.mode].label} · {settings.strategy.entryTimeframe} su {settings.strategy.trendTimeframe}
                       </p>
                     </div>
                     <StatusBadge status={runStatus(run(id), runs.error)} />

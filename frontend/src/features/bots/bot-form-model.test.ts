@@ -51,6 +51,22 @@ describe("bot form", () => {
     expect(errors(changes)).toEqual([field])
   })
 
+  it("asks for an account and a key only when the bot trades on an exchange", () => {
+    const accountId = "a".repeat(32), keyId = "b".repeat(32)
+    expect(errors({ mode: "testnet" })).toEqual(["accountId"])
+    expect(errors({ mode: "testnet", accountId })).toEqual(["keyId"])
+    const settings = botSettings({ ...values, mode: "testnet", accountId, keyId })
+    expect(zBotSettings.parse(settings).exchange).toEqual({ accountId, keyId })
+    expect(botSettings(botFormValues(settings))).toEqual(settings)
+    expect(botSettings({ ...values, mode: "paper", accountId, keyId })).not.toHaveProperty("exchange")
+
+    const accounts = { enabled: true, items: [{
+      accountId, name: "Prova", venue: "hyperliquid" as const, network: "testnet" as const, address: `0x${"1".repeat(40)}`, createdAt: "2026-12-31T19:50:00Z", keys: [],
+    }] }
+    const issues = botFormSchemaFor(undefined, accounts).safeParse({ ...values, mode: "testnet", accountId, keyId }).error?.issues
+    expect(issues?.map((issue) => issue.path.join("."))).toEqual(["keyId"])
+  })
+
   it("takes the highest leverage and the known markets from the venue", () => {
     const venue = { readAt: "2026-12-31T19:50:00Z", items: [{ market: "BTC", maxLeverage: 50 }] }
     const issues = (changes: Partial<BotFormValues>, markets?: typeof venue) =>

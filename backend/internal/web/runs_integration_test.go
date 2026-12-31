@@ -79,6 +79,10 @@ func TestStartRespectsTheVenue(t *testing.T) {
 	if len(markets.Items) == 0 || markets.Items[0].MaxLeverage < 1 || markets.ReadAt.IsZero() {
 		t.Fatalf("markets: %+v", markets)
 	}
+	testnet := decode[contract.MarketList](t, h.send("GET", "/api/markets?mode=testnet", "", operator), 200)
+	if len(testnet.Items) == 0 || testnet.Items[0].MaxLeverage == markets.Items[0].MaxLeverage {
+		t.Fatalf("testnet markets: %+v", testnet)
+	}
 	risky := h.newBot(t, strings.Replace(botJSON, `"leverage":2`, `"leverage":500`, 1), operator)
 	assertProblem(t, h.send("POST", risky+"/start", `{"revision":1}`, operator), 400, "leverage_above_venue_max")
 	unknown := h.newBot(t, strings.Replace(botJSON, `"market":"BTC"`, `"market":"NOPE"`, 1), operator)
@@ -115,6 +119,7 @@ func TestMissingController(t *testing.T) {
 		t.Helper()
 		assertProblem(t, h.send("GET", "/api/bot-runs", "", operator), 503, code)
 		assertProblem(t, h.send("GET", "/api/markets", "", operator), 503, code)
+		assertProblem(t, h.send("GET", exchangeAccounts, "", operator), 503, code)
 		assertProblem(t, h.send("GET", bot+"/run", "", operator), 503, code)
 		assertProblem(t, h.send("POST", bot+"/start", `{"revision":1}`, operator), 503, code)
 		assertProblem(t, h.send("POST", bot+"/stop", "", operator), 503, code)

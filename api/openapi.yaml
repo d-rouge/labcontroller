@@ -210,7 +210,9 @@ paths:
         409 and the code revision_conflict. Returns before the bot is running: read the state to follow it. Repeating the
         request is harmless. Other codes are bot_settings_refused, leverage_above_venue_max, ledger_conflict (market or
         capital changed after the first start), connection_limit, bot_active, bot_stopping, stale_revision and
-        venue_unavailable.
+        venue_unavailable. A testnet bot can also fail with exchange_disabled, account_not_found, key_not_found,
+        key_in_use and market_in_use (another bot trades this market on the same account, or was stopped with an open position on it). Its first start
+        leaves it paused, and resumeBot lets it trade.
       requestBody:
         required: true
         content:
@@ -374,6 +376,151 @@ paths:
         '502': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/exchange-accounts:
+    get:
+      operationId: listExchangeAccounts
+      summary: List the exchange accounts of the signed-in account, with their keys
+      description: |
+        Read from the bot controller, which is the only place that keeps them. A key is never returned. The controller
+        accepts at most 20 accounts and 50 keys each, so there is no pagination.
+      responses:
+        '200':
+          description: The accounts, oldest first.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExchangeAccountList'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: createExchangeAccount
+      summary: Save the public address of an exchange account
+      description: |
+        Requires the configured browser origin. Accepts at most 16 KiB of JSON. Only testnet accounts are accepted.
+        Codes with 409 are account_exists, limit_reached and exchange_disabled (the controller runs paper bots only).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewExchangeAccount'}
+      responses:
+        '201':
+          description: The saved account.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExchangeAccount'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/exchange-accounts/{exchangeAccountId}:
+    parameters:
+      - {$ref: '#/components/parameters/ExchangeAccountId'}
+    delete:
+      operationId: deleteExchangeAccount
+      summary: Delete an exchange account with its keys
+      description: |
+        Requires the configured browser origin. Fails with 409 and account_in_use once a bot was started on it, because
+        its results belong to that account. Nothing changes on the exchange.
+      responses:
+        '204':
+          description: Account deleted. The response has no content.
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/exchange-accounts/{exchangeAccountId}/keys:
+    parameters:
+      - {$ref: '#/components/parameters/ExchangeAccountId'}
+    post:
+      operationId: addExchangeKey
+      summary: Add the private key of an API wallet to an exchange account
+      description: |
+        Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+        The panel passes the key to the bot controller, which encrypts it, and keeps no copy. The controller first asks
+        the exchange whether the account approved the wallet. Codes are invalid_key, account_key_refused (the key of the
+        account itself, which could withdraw), key_not_authorized, key_exists, limit_reached, exchange_disabled and
+        venue_unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewExchangeKey'}
+      responses:
+        '201':
+          description: The saved key, without its secret.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExchangeKey'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/exchange-accounts/{exchangeAccountId}/keys/{exchangeKeyId}:
+    parameters:
+      - {$ref: '#/components/parameters/ExchangeAccountId'}
+      - {$ref: '#/components/parameters/ExchangeKeyId'}
+    delete:
+      operationId: deleteExchangeKey
+      summary: Delete a key from the bot controller
+      description: |
+        Requires the configured browser origin. Fails with 409 and key_in_use while an active bot uses it. The wallet
+        stays approved on the exchange until the user revokes it there.
+      responses:
+        '204':
+          description: Key deleted. The response has no content.
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/bots/{botId}/audit:
+    parameters:
+      - {$ref: '#/components/parameters/BotId'}
+    get:
+      operationId: getBotAudit
+      summary: Read the last daily check of an exchange bot
+      description: |
+        Once a day the bot controller compares the records of the bot with those of the exchange. Paper bots have no
+        check. A bot that was never started fails with 404 and bot_never_started.
+      responses:
+        '200':
+          description: The last check, if there is one.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotAudit'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
   /api/markets:
     get:
       operationId: listMarkets
@@ -381,6 +528,11 @@ paths:
       description: |
         Read from the venue at most a minute earlier. When the venue does not answer, the request fails with 502 and the
         code venue_unavailable. It never returns an assumed value.
+      parameters:
+        - name: mode
+          in: query
+          description: Mode of the bot. Paper bots use Lighter, testnet bots Hyperliquid testnet.
+          schema: {allOf: [{$ref: '#/components/schemas/BotMode'}], default: paper}
       responses:
         '200':
           description: Markets of the venue.
@@ -788,6 +940,16 @@ components:
       in: path
       required: true
       schema: {$ref: '#/components/schemas/TradeId'}
+    ExchangeAccountId:
+      name: exchangeAccountId
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ResourceId'}
+    ExchangeKeyId:
+      name: exchangeKeyId
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ResourceId'}
     AccountId:
       name: accountId
       in: path
@@ -896,8 +1058,108 @@ components:
         active: {type: boolean}
     BotMode:
       type: string
-      enum: [paper]
-      description: Only simulated trading is available.
+      enum: [paper, testnet]
+      description: |
+        paper simulates trades on public prices. testnet sends orders to the test network of an exchange, which uses
+        test money. Trading with real money is not available.
+    BotExchange:
+      type: object
+      additionalProperties: false
+      required: [accountId, keyId]
+      description: Exchange account of the bot and the key it signs with. Both are references to the bot controller, which checks them at every start.
+      properties:
+        accountId: {$ref: '#/components/schemas/ResourceId'}
+        keyId: {$ref: '#/components/schemas/ResourceId'}
+    ExchangeVenue:
+      type: string
+      enum: [hyperliquid]
+    ExchangeNetwork:
+      type: string
+      enum: [testnet]
+      description: Mainnet accounts are not available.
+    ExchangeLabel:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$'
+      description: Name chosen by the owner, without control characters or surrounding spaces.
+    ExchangeAddress:
+      type: string
+      pattern: '^0x[0-9a-fA-F]{40}$'
+      description: Public address.
+    NewExchangeAccount:
+      type: object
+      additionalProperties: false
+      required: [name, venue, network, address]
+      properties:
+        name: {$ref: '#/components/schemas/ExchangeLabel'}
+        venue: {$ref: '#/components/schemas/ExchangeVenue'}
+        network: {$ref: '#/components/schemas/ExchangeNetwork'}
+        address: {$ref: '#/components/schemas/ExchangeAddress'}
+    ExchangeAccount:
+      type: object
+      additionalProperties: false
+      required: [accountId, name, venue, network, address, createdAt, keys]
+      properties:
+        accountId: {$ref: '#/components/schemas/ResourceId'}
+        name: {$ref: '#/components/schemas/ExchangeLabel'}
+        venue: {$ref: '#/components/schemas/ExchangeVenue'}
+        network: {$ref: '#/components/schemas/ExchangeNetwork'}
+        address: {$ref: '#/components/schemas/ExchangeAddress'}
+        createdAt: {type: string, format: date-time}
+        keys:
+          type: array
+          items: {$ref: '#/components/schemas/ExchangeKey'}
+    ExchangeAccountList:
+      type: object
+      additionalProperties: false
+      required: [enabled, items]
+      properties:
+        enabled: {type: boolean, description: Whether the bot controller can run exchange bots. Without its secrets it runs paper bots only.}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ExchangeAccount'}
+    NewExchangeKey:
+      type: object
+      additionalProperties: false
+      required: [label, secret]
+      properties:
+        label: {$ref: '#/components/schemas/ExchangeLabel'}
+        secret:
+          type: string
+          pattern: '^(0x)?[0-9a-fA-F]{64}$'
+          format: password
+          writeOnly: true
+          description: Private key of an API wallet, in hexadecimal.
+    ExchangeKey:
+      type: object
+      additionalProperties: false
+      required: [keyId, label, agentAddress, createdAt]
+      properties:
+        keyId: {$ref: '#/components/schemas/ResourceId'}
+        label: {$ref: '#/components/schemas/ExchangeLabel'}
+        agentAddress:
+          allOf: [{$ref: '#/components/schemas/ExchangeAddress'}]
+          description: Public address of the API wallet.
+        createdAt: {type: string, format: date-time}
+        usedByBot:
+          allOf: [{$ref: '#/components/schemas/ResourceId'}]
+          description: The active bot that signs with this key.
+    BotAudit:
+      type: object
+      additionalProperties: false
+      properties:
+        last:
+          type: object
+          additionalProperties: false
+          required: [day, verdict, summary]
+          properties:
+            day: {type: string, format: date, description: The day that was checked in UTC.}
+            verdict:
+              type: string
+              enum: [conforme, conforme_con_rilievi, non_determinabile, non_conforme]
+              description: conforme means that the records match those of the exchange.
+            summary: {type: string}
     Timeframe:
       type: string
       enum: [1m, 5m, 15m, 30m, 1h, 4h, 1d]
@@ -976,6 +1238,9 @@ components:
           pattern: '^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$'
           description: Label chosen by the owner, without control characters or surrounding spaces. It does not have to be unique.
         mode: {$ref: '#/components/schemas/BotMode'}
+        exchange:
+          allOf: [{$ref: '#/components/schemas/BotExchange'}]
+          description: Required for testnet and refused for paper, otherwise the request fails with the code invalid_exchange.
         market:
           type: string
           pattern: '^[A-Za-z0-9]{1,20}$'

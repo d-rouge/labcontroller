@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Pause, Play, Power } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import type { Bot } from "@/api/generated/types.gen"
+import type { Bot, BotMode } from "@/api/generated/types.gen"
 import { Button } from "@/components/ui/button"
 import { formatDateTime } from "./format"
 import { botQuery, botResultsQuery, botRunQuery, sendCommand, type BotCommand } from "./queries"
@@ -16,6 +16,7 @@ const commands = {
 } as const
 
 export function RunPanel({ scope, bot }: { scope: string; bot: Bot }) {
+  const { mode } = bot.settings
   const client = useQueryClient()
   const { data: run, error } = useQuery(botRunQuery(scope, bot.id))
   const started = run !== undefined && run.state !== "neverStarted"
@@ -75,7 +76,7 @@ export function RunPanel({ scope, bot }: { scope: string; bot: Bot }) {
           </div>
         )}
       </div>
-      {confirming && <ConfirmStop pending={command.isPending} confirm={() => command.mutate("stop")} cancel={() => { setConfirming(false); summary.current?.focus() }} />}
+      {confirming && <ConfirmStop mode={mode} pending={command.isPending} confirm={() => command.mutate("stop")} cancel={() => { setConfirming(false); summary.current?.focus() }} />}
       {command.isError && <p role="alert" className="mt-4 text-sm text-destructive">{commandError(command.error)}</p>}
       {active && run?.revision !== bot.revision && (
         <p className="mt-4 text-sm">Il bot lavora ancora con la configurazione precedente. Quella salvata varrà dal prossimo avvio.</p>
@@ -87,7 +88,9 @@ export function RunPanel({ scope, bot }: { scope: string; bot: Bot }) {
                 <strong className="font-medium text-foreground">Pausa</strong> blocca i nuovi ingressi e il bot continua a gestire la posizione aperta.{" "}
                 <strong className="font-medium text-foreground">Spegni</strong> ferma il bot del tutto.
               </>
-            : "Una volta avviato, il bot simula le operazioni sui prezzi reali di Lighter, senza usare denaro."}
+            : mode === "paper"
+              ? "Una volta avviato, il bot simula le operazioni sui prezzi reali di Lighter, senza usare denaro."
+              : "Il bot invia ordini a Hyperliquid testnet, con denaro di prova. Al primo avvio resta in pausa: controlla che sia tutto a posto, poi premi Riprendi."}
         </p>
       )}
       {run && started && <RunFacts startedAt={run.startedAt} lastSeenAt={run.lastSeenAt} restarts={run.restarts} lastError={run.lastError} />}
@@ -125,11 +128,13 @@ function focusOnMount(question: HTMLElement | null) {
   question?.focus()
 }
 
-function ConfirmStop({ pending, confirm, cancel }: { pending: boolean; confirm: () => void; cancel: () => void }) {
+function ConfirmStop({ mode, pending, confirm, cancel }: { mode: BotMode; pending: boolean; confirm: () => void; cancel: () => void }) {
   return (
     <div role="group" aria-labelledby="stop-question" className="mt-5 space-y-4 border-t border-border pt-5">
       <p id="stop-question" ref={focusOnMount} tabIndex={-1} className="max-w-prose font-medium outline-none">
-        Il bot ha una posizione simulata aperta. Se lo spegni, nessuno la gestisce fino al prossimo avvio, nemmeno lo stop.
+        {mode === "paper"
+          ? "Il bot ha una posizione simulata aperta. Se lo spegni, nessuno la gestisce fino al prossimo avvio, nemmeno lo stop."
+          : "Il bot ha una posizione aperta sull’exchange. Se lo spegni, la posizione resta aperta con il suo stop, ma nessuno la controlla fino al prossimo avvio. Per non aprirne altre basta la pausa."}
       </p>
       <div className="flex flex-wrap gap-3">
         <Button type="button" variant="destructive" className="h-11 px-4" disabled={pending} onClick={confirm}>Spegni comunque</Button>

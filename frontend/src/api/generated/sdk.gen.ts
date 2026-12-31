@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AskAssistantData, AskAssistantErrors, AskAssistantResponses, CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteAssistantSettingsData, DeleteAssistantSettingsErrors, DeleteAssistantSettingsResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetAnalysisData, GetAnalysisErrors, GetAnalysisResponses, GetAssistantData, GetAssistantErrors, GetAssistantResponses, GetAssistantSettingsData, GetAssistantSettingsErrors, GetAssistantSettingsResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, SaveAssistantSettingsData, SaveAssistantSettingsErrors, SaveAssistantSettingsResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
+import type { AddExchangeKeyData, AddExchangeKeyErrors, AddExchangeKeyResponses, AskAssistantData, AskAssistantErrors, AskAssistantResponses, CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateExchangeAccountData, CreateExchangeAccountErrors, CreateExchangeAccountResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteAssistantSettingsData, DeleteAssistantSettingsErrors, DeleteAssistantSettingsResponses, DeleteExchangeAccountData, DeleteExchangeAccountErrors, DeleteExchangeAccountResponses, DeleteExchangeKeyData, DeleteExchangeKeyErrors, DeleteExchangeKeyResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetAnalysisData, GetAnalysisErrors, GetAnalysisResponses, GetAssistantData, GetAssistantErrors, GetAssistantResponses, GetAssistantSettingsData, GetAssistantSettingsErrors, GetAssistantSettingsResponses, GetBotAuditData, GetBotAuditErrors, GetBotAuditResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListExchangeAccountsData, ListExchangeAccountsErrors, ListExchangeAccountsResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, SaveAssistantSettingsData, SaveAssistantSettingsErrors, SaveAssistantSettingsResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -172,7 +172,9 @@ export const getBotRun = <ThrowOnError extends boolean = false>(options: Options
  * 409 and the code revision_conflict. Returns before the bot is running: read the state to follow it. Repeating the
  * request is harmless. Other codes are bot_settings_refused, leverage_above_venue_max, ledger_conflict (market or
  * capital changed after the first start), connection_limit, bot_active, bot_stopping, stale_revision and
- * venue_unavailable.
+ * venue_unavailable. A testnet bot can also fail with exchange_disabled, account_not_found, key_not_found,
+ * key_in_use and market_in_use (another bot trades this market on the same account, or was stopped with an open position on it). Its first start
+ * leaves it paused, and resumeBot lets it trade.
  *
  */
 export const startBot = <ThrowOnError extends boolean = false>(options: Options<StartBotData, ThrowOnError>): RequestResult<StartBotResponses, StartBotErrors, ThrowOnError> => (options.client ?? client).post<StartBotResponses, StartBotErrors, ThrowOnError>({
@@ -282,6 +284,119 @@ export const getBotTrade = <ThrowOnError extends boolean = false>(options: Optio
             type: 'apiKey'
         }],
     url: '/api/bots/{botId}/trades/{tradeId}',
+    ...options
+});
+
+/**
+ * List the exchange accounts of the signed-in account, with their keys
+ *
+ * Read from the bot controller, which is the only place that keeps them. A key is never returned. The controller
+ * accepts at most 20 accounts and 50 keys each, so there is no pagination.
+ *
+ */
+export const listExchangeAccounts = <ThrowOnError extends boolean = false>(options?: Options<ListExchangeAccountsData, ThrowOnError>): RequestResult<ListExchangeAccountsResponses, ListExchangeAccountsErrors, ThrowOnError> => (options?.client ?? client).get<ListExchangeAccountsResponses, ListExchangeAccountsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/exchange-accounts',
+    ...options
+});
+
+/**
+ * Save the public address of an exchange account
+ *
+ * Requires the configured browser origin. Accepts at most 16 KiB of JSON. Only testnet accounts are accepted.
+ * Codes with 409 are account_exists, limit_reached and exchange_disabled (the controller runs paper bots only).
+ *
+ */
+export const createExchangeAccount = <ThrowOnError extends boolean = false>(options: Options<CreateExchangeAccountData, ThrowOnError>): RequestResult<CreateExchangeAccountResponses, CreateExchangeAccountErrors, ThrowOnError> => (options.client ?? client).post<CreateExchangeAccountResponses, CreateExchangeAccountErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/exchange-accounts',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete an exchange account with its keys
+ *
+ * Requires the configured browser origin. Fails with 409 and account_in_use once a bot was started on it, because
+ * its results belong to that account. Nothing changes on the exchange.
+ *
+ */
+export const deleteExchangeAccount = <ThrowOnError extends boolean = false>(options: Options<DeleteExchangeAccountData, ThrowOnError>): RequestResult<DeleteExchangeAccountResponses, DeleteExchangeAccountErrors, ThrowOnError> => (options.client ?? client).delete<DeleteExchangeAccountResponses, DeleteExchangeAccountErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/exchange-accounts/{exchangeAccountId}',
+    ...options
+});
+
+/**
+ * Add the private key of an API wallet to an exchange account
+ *
+ * Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+ * The panel passes the key to the bot controller, which encrypts it, and keeps no copy. The controller first asks
+ * the exchange whether the account approved the wallet. Codes are invalid_key, account_key_refused (the key of the
+ * account itself, which could withdraw), key_not_authorized, key_exists, limit_reached, exchange_disabled and
+ * venue_unavailable.
+ *
+ */
+export const addExchangeKey = <ThrowOnError extends boolean = false>(options: Options<AddExchangeKeyData, ThrowOnError>): RequestResult<AddExchangeKeyResponses, AddExchangeKeyErrors, ThrowOnError> => (options.client ?? client).post<AddExchangeKeyResponses, AddExchangeKeyErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/exchange-accounts/{exchangeAccountId}/keys',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a key from the bot controller
+ *
+ * Requires the configured browser origin. Fails with 409 and key_in_use while an active bot uses it. The wallet
+ * stays approved on the exchange until the user revokes it there.
+ *
+ */
+export const deleteExchangeKey = <ThrowOnError extends boolean = false>(options: Options<DeleteExchangeKeyData, ThrowOnError>): RequestResult<DeleteExchangeKeyResponses, DeleteExchangeKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteExchangeKeyResponses, DeleteExchangeKeyErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/exchange-accounts/{exchangeAccountId}/keys/{exchangeKeyId}',
+    ...options
+});
+
+/**
+ * Read the last daily check of an exchange bot
+ *
+ * Once a day the bot controller compares the records of the bot with those of the exchange. Paper bots have no
+ * check. A bot that was never started fails with 404 and bot_never_started.
+ *
+ */
+export const getBotAudit = <ThrowOnError extends boolean = false>(options: Options<GetBotAuditData, ThrowOnError>): RequestResult<GetBotAuditResponses, GetBotAuditErrors, ThrowOnError> => (options.client ?? client).get<GetBotAuditResponses, GetBotAuditErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/bots/{botId}/audit',
     ...options
 });
 

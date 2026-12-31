@@ -15,8 +15,11 @@ const Token = "fixture-controller-token-of-32-characters"
 
 // Fake runs bots in memory. Every started bot has one open and two closed trades.
 type Fake struct {
-	mu   sync.Mutex
-	bots map[string]*bot
+	mu       sync.Mutex
+	bots     map[string]*bot
+	accounts []*account
+	// paperOnly refuses exchange accounts and bots, like a controller without their secrets.
+	paperOnly bool
 	// silent makes running bots look stuck.
 	silent bool
 	// unreadable names the bots whose saved results are damaged.
@@ -27,7 +30,11 @@ type settings struct {
 	Mode       string `json:"mode"`
 	Market     string `json:"market"`
 	CapitalUSD string `json:"capitalUsd"`
-	Risk       struct {
+	Exchange   *struct {
+		AccountID string `json:"accountId"`
+		KeyID     string `json:"keyId"`
+	} `json:"exchange,omitempty"`
+	Risk struct {
 		Leverage int `json:"leverage"`
 	} `json:"risk"`
 }
@@ -40,7 +47,7 @@ type bot struct {
 
 type object = map[string]any
 
-var maxLeverage = map[string]int{"BTC": 50, "ETH": 25}
+var maxLeverage = map[string]map[string]int{"paper": {"BTC": 50, "ETH": 25}, "testnet": {"BTC": 40, "ETH": 20}}
 
 func New() *Fake { return &Fake{bots: map[string]*bot{}, unreadable: map[string]bool{}} }
 
@@ -66,10 +73,10 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/markets", func(w http.ResponseWriter, _ *http.Request) {
-		items := []object{}
+	mux.HandleFunc("GET /v1/markets", func(w http.ResponseWriter, r *http.Request) {
+		items, venue := []object{}, maxLeverage[r.URL.Query().Get("mode")]
 		for _, market := range []string{"BTC", "ETH"} {
-			items = append(items, object{"market": market, "maxLeverage": maxLeverage[market]})
+			items = append(items, object{"market": market, "maxLeverage": venue[market]})
 		}
 		answer(w, object{"readAt": time.Now().UTC(), "items": items})
 	})
@@ -83,6 +90,7 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, object{"items": items})
 	})
 	mux.HandleFunc("POST /v1/owners/{owner}/bots/{bot}/start", f.start)
+	f.serveAccounts(mux)
 	owned := func(pattern string, handle func(http.ResponseWriter, *http.Request, *bot)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			b := f.bots[r.PathValue("bot")]
@@ -94,6 +102,14 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	owned("GET /v1/owners/{owner}/bots/{bot}", func(w http.ResponseWriter, _ *http.Request, b *bot) { answer(w, f.view(b)) })
+	owned("GET /v1/owners/{owner}/bots/{bot}/audit", func(w http.ResponseWriter, _ *http.Request, b *bot) {
+		if b.settings.Mode != "testnet" {
+			answer(w, object{"last": nil})
+			return
+		}
+		day := time.Now().UTC().AddDate(0, 0, -1).Format(time.DateOnly)
+		answer(w, object{"last": object{"day": day, "verdict": "conforme", "summary": "fixture"}})
+	})
 	for command, state := range map[string]string{"pause": "paused", "resume": "running", "stop": "stopped"} {
 		owned("POST /v1/owners/{owner}/bots/{bot}/"+command, func(w http.ResponseWriter, _ *http.Request, b *bot) {
 			if b.state == "stopped" && command != "stop" {
@@ -132,7 +148,7 @@ func (f *Fake) start(w http.ResponseWriter, r *http.Request) {
 		Revision int64    `json:"revision"`
 		Settings settings `json:"settings"`
 	}
-	if json.NewDecoder(r.Body).Decode(&body) != nil || maxLeverage[body.Settings.Market] == 0 {
+	if json.NewDecoder(r.Body).Decode(&body) != nil || maxLeverage[body.Settings.Mode][body.Settings.Market] == 0 {
 		refuse(w, http.StatusBadRequest, "invalid_settings")
 		return
 	}
@@ -142,16 +158,25 @@ func (f *Fake) start(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusNotFound, "not_found")
 			return
 		}
-		if known.settings.Market != body.Settings.Market || known.settings.CapitalUSD != body.Settings.CapitalUSD {
+		if known.settings.Mode != body.Settings.Mode || known.settings.Market != body.Settings.Market || known.settings.CapitalUSD != body.Settings.CapitalUSD {
 			refuse(w, http.StatusConflict, "ledger_conflict")
 			return
 		}
 	}
-	if body.Settings.Risk.Leverage > maxLeverage[body.Settings.Market] {
+	if body.Settings.Risk.Leverage > maxLeverage[body.Settings.Mode][body.Settings.Market] {
 		refuse(w, http.StatusBadRequest, "leverage_above_venue_max")
 		return
 	}
 	b := &bot{id: id, owner: owner, state: "running", desired: "running", revision: body.Revision, settings: body.Settings}
+	if body.Settings.Mode == "testnet" {
+		if status, code := f.checkExchange(b); code != "" {
+			refuse(w, status, code)
+			return
+		}
+		if f.bots[id] == nil {
+			b.state, b.desired = "paused", "paused"
+		}
+	}
 	f.bots[id] = b
 	answer(w, f.view(b))
 }

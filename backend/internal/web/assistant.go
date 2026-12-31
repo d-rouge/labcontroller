@@ -189,7 +189,7 @@ func (r *assistantReader) tools(journal bool) []assistant.Tool {
 			nil, contract.AssistantSourceKindPortfolio, func(readInput) string { return "/api/portfolio" }),
 		r.tool("analysis", "Exact statistics of the trades closed in a period: totals, averages, drawdown, result by day, bot, market, direction and exit reason.",
 			map[string]assistant.Parameter{
-				"mode":   {Description: "Mode of the bots, as returned by portfolio.", Values: names(contract.Paper), Required: true},
+				"mode":   {Description: "Mode of the bots, as returned by portfolio.", Values: names(contract.BotModePaper, contract.BotModeTestnet), Required: true},
 				"period": {Description: "Days up to today, or all.", Values: names(contract.N7d, contract.N30d, contract.N90d, contract.N365d, contract.All), Required: true},
 				"botId":  botID,
 			}, contract.AssistantSourceKindAnalysis, func(readInput) string { return "/api/analysis" }),

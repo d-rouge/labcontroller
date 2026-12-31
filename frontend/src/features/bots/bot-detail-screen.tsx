@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Pencil } from "lucide-react"
-import type { Bot } from "@/api/generated/types.gen"
+import type { Bot, BotExchange, ExchangeAccountList } from "@/api/generated/types.gen"
 import { PageHeading } from "@/components/page-heading"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { Facts } from "./facts"
+import { findAccount } from "@/features/exchange/model"
+import { exchangeAccountsQuery } from "@/features/exchange/queries"
+import { Facts, type Fact } from "./facts"
 import { formatDateTime, formatNumber, formatPercent, formatUsd } from "./format"
 import { LoadFailure, Loading } from "./load-status"
 import { botQuery } from "./queries"
@@ -22,9 +24,19 @@ export function BotDetailScreen({ scope, botId, before }: { scope: string; botId
   )
 }
 
+function exchangeFacts({ accountId, keyId }: BotExchange, accounts: ExchangeAccountList | undefined): Fact[] {
+  const account = findAccount(accounts, accountId)
+  const missing = accounts ? "Eliminato" : "–"
+  return [
+    ["Conto", account?.name ?? missing],
+    ["Chiave", account?.keys.find((key) => key.keyId === keyId)?.label ?? (accounts ? "Eliminata" : "–")],
+  ]
+}
+
 function BotDetail({ scope, bot, before }: { scope: string; bot: Bot; before?: number }) {
   const { id, settings, updatedAt } = bot
   const { strategy, risk } = settings
+  const { data: accounts } = useQuery({ ...exchangeAccountsQuery(scope), enabled: settings.exchange !== undefined })
   return (
     <>
       <PageHeading title={settings.name}>
@@ -34,7 +46,7 @@ function BotDetail({ scope, bot, before }: { scope: string; bot: Bot; before?: n
         </Link>
       </PageHeading>
       <RunPanel scope={scope} bot={bot} />
-      <ResultsPanel scope={scope} botId={id} before={before} />
+      <ResultsPanel scope={scope} bot={bot} before={before} />
       <h2 className="mt-12 text-xl font-semibold">Configurazione</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         Modificata il <time dateTime={updatedAt}>{formatDateTime(updatedAt)}</time>
@@ -42,7 +54,8 @@ function BotDetail({ scope, bot, before }: { scope: string; bot: Bot; before?: n
       <div className="mt-6 grid gap-x-12 gap-y-10 md:grid-cols-3">
         <Facts title="Mercato" rows={[
           ["Simbolo", settings.market],
-          ["Modalità", "Paper, operazioni simulate"],
+          ["Modalità", settings.mode === "paper" ? "Paper, operazioni simulate" : "Testnet, denaro di prova"],
+          ...(settings.exchange ? exchangeFacts(settings.exchange, accounts) : []),
           ["Capitale", formatUsd(settings.capitalUsd)],
         ]} />
         <Facts title="Strategia EMA/ATR" rows={[

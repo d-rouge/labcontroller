@@ -12,6 +12,12 @@ var ErrInvalidStrategy = errors.New("invalid strategy settings")
 // ErrInvalidRisk reports risk limits that the execution engine would refuse.
 var ErrInvalidRisk = errors.New("invalid risk limits")
 
+// ErrInvalidExchange reports an exchange account that is missing for a testnet bot or present for a paper one.
+var ErrInvalidExchange = errors.New("invalid exchange account")
+
+// Testnet is the mode of the bots that trade on the test network of an exchange.
+const Testnet = "testnet"
+
 // Bot is a saved configuration. Its ID also identifies the bot in the execution plane.
 type Bot struct {
 	ID, OwnerID          string
@@ -23,8 +29,21 @@ type Bot struct {
 // Settings are the fields the owner can change. CapitalUSD is an exact decimal string.
 type Settings struct {
 	Name, Mode, Market, CapitalUSD string
-	Strategy                       Strategy
-	Risk                           Risk
+	// Exchange is nil for paper bots.
+	Exchange *Exchange
+	Strategy Strategy
+	Risk     Risk
+}
+
+// Exchange names an account and a key that only the bot controller holds.
+type Exchange struct{ AccountID, KeyID string }
+
+// Validate checks the rule between the mode and the account. The API contract bounds each field.
+func (s Settings) Validate() error {
+	if (s.Mode == Testnet) != (s.Exchange != nil) {
+		return ErrInvalidExchange
+	}
+	return nil
 }
 
 // Risk is stored as JSON, so its tags are a persistence format. Losses are fractions, such as 0.005 for 0.5%.

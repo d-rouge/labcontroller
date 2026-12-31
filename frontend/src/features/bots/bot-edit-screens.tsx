@@ -51,7 +51,7 @@ function EditBot({ scope, loaded, failed, reload }: { scope: string; loaded: Bot
       <PageHeading title={`Modifica ${bot.settings.name}`} />
       {run && run.state !== "neverStarted" && (
         <p className="mt-6 max-w-prose rounded-xl bg-secondary p-4 text-sm">
-          Le modifiche valgono dal prossimo avvio. Non cambiare mercato o capitale: questo bot è già stato avviato e con valori diversi non può ripartire. Per quelli crea un nuovo bot.
+          Le modifiche valgono dal prossimo avvio. Non cambiare modalità, conto, mercato o capitale: questo bot è già stato avviato e con valori diversi non può ripartire. Per quelli crea un nuovo bot.
         </p>
       )}
       <BotForm key={bot.revision} scope={scope} bot={bot} onSaved={showBot} onReload={() => void restart()} />

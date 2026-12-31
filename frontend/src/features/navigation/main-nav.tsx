@@ -4,6 +4,7 @@ import { Link, linkOptions } from "@tanstack/react-router"
 const links = linkOptions([
   { to: "/dashboard", label: "Dashboard" },
   { to: "/bots", label: "Bot" },
+  { to: "/exchange-accounts", label: "Conti" },
   { to: "/portfolio", label: "Portafoglio" },
   { to: "/analysis", label: "Analisi" },
   { to: "/journal", label: "Journal" },

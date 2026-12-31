@@ -5,7 +5,7 @@ type ControlProps = { id: string; "aria-describedby": string | undefined; "aria-
 // Connects a control to its label, hint and error. The children receive the attributes for the control.
 export function FormField({ label, hint, error, children }: {
   label: string
-  hint?: string
+  hint?: ReactNode
   error?: string
   children: (control: ControlProps) => ReactNode
 }) {
