@@ -94,7 +94,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 		}
 	}()
 	defer func() { stopCleanup(); <-cleanupDone }()
-	log.Info("API listening", "address", listener.Addr().String(), "environmentLogin", cfg.environment != nil, "botController", cfg.controller != nil, "assistant", cfg.assistant != nil)
+	log.Info("API listening", "address", listener.Addr().String(), "environmentLogin", cfg.environment != nil, "botController", cfg.controller != nil, "assistantEncryption", cfg.assistant.Vault != nil)
 	return serve(ctx, srv, listener)
 }
 

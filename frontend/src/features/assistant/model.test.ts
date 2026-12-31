@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 import type { AssistantSource } from "@/api/generated/types.gen"
-import { answerBlocks, citesSources, history, sourceLabel } from "./model"
+import { answerBlocks, checkSettings, citesSources, history, settingsChoice, sourceLabel } from "./model"
 
 const portfolio: AssistantSource = { number: 1, kind: "portfolio", readAt: "2026-12-31T20:00:00Z" }
 
@@ -28,4 +28,13 @@ it("sends only answered questions, within the limits of the contract", () => {
 it("describes a source with its filters", () => {
   expect(sourceLabel({ ...portfolio, kind: "analysis", mode: "paper", period: "30d", botName: "Alfa" })).toBe("Analisi, paper, ultimi 30 giorni, bot Alfa")
   expect(sourceLabel({ ...portfolio, kind: "journal", tag: "errori" })).toBe("Note del journal, etichetta errori")
+})
+
+it("asks for a key only when none can be kept, and sends it without the spaces of a paste", () => {
+  const values = { service: "deepseek", model: " deepseek-flash ", dailyQuestions: "30", apiKey: "" } as const
+  expect(checkSettings(values, true)).toEqual({})
+  expect(checkSettings(values, false)).toHaveProperty("apiKey")
+  expect(settingsChoice(values)).toEqual({ service: "deepseek", model: "deepseek-flash", dailyQuestions: 30 })
+  expect(settingsChoice({ ...values, apiKey: " fixture-key\n" })).toHaveProperty("apiKey", "fixture-key")
+  expect(Object.keys(checkSettings({ ...values, apiKey: "two words", model: "", dailyQuestions: "0" }, true)).sort()).toEqual(["apiKey", "dailyQuestions", "model"])
 })

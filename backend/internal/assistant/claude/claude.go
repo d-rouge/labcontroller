@@ -1,4 +1,4 @@
-// Package claude answers with the Claude models of Anthropic, through the Messages API.
+// Package claude answers through the Messages API of Anthropic, which DeepSeek also offers for its own models.
 package claude
 
 import (
@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
@@ -19,66 +17,33 @@ import (
 )
 
 const (
-	// DefaultModel needs an organization that accepts Anthropic's 30-day retention.
-	DefaultModel = "claude-opus-5-6"
-	DefaultURL   = "https://api.anthropic.com"
-
-	// maxOutput also covers the reasoning, which is not returned.
-	maxOutput       = 16000
-	maxCalls        = 8
-	callTimeout     = 90 * time.Second
-	maxResponseSize = 4 << 20
+	// maxOutput also covers the reasoning.
+	maxOutput = 16000
+	maxCalls  = 8
 )
 
-var modelName = regexp.MustCompile(`^claude-[a-z0-9.-]{1,60}$`)
-
-// Provider calls the Messages API with the key of whoever installs the panel.
+// Provider calls the Messages API with the key of whoever pays for the assistant.
 type Provider struct {
-	client anthropic.Client
-	model  string
+	client   anthropic.Client
+	model    string
+	deepSeek bool
 }
 
-// New checks the settings without contacting the service. Plain HTTP is accepted only for a stand-in on this machine.
-func New(address, key, model string) (*Provider, error) {
-	u, err := url.Parse(address)
-	if err != nil || u.Hostname() == "" || u.Scheme+"://"+u.Host != address ||
-		(u.Scheme != "https" && (u.Scheme != "http" || u.Hostname() != "127.0.0.1")) {
-		return nil, errors.New("ASSISTANT_URL must be an HTTPS address with scheme and host only")
-	}
-	if !modelName.MatchString(model) {
-		return nil, errors.New("ASSISTANT_MODEL must be the ID of a Claude model")
-	}
-	if key == "" || strings.TrimSpace(key) != key {
-		return nil, errors.New("ASSISTANT_API_KEY must not be empty or hold spaces around the key")
-	}
-	client := &http.Client{
-		Transport: limitedTransport{&http.Transport{
-			Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 10 * time.Second,
-			MaxIdleConns: 4, IdleConnTimeout: 60 * time.Second,
-		}},
-		// A redirect could carry the key and the data elsewhere.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+// New prepares the calls to Anthropic, without contacting it.
+func New(client *http.Client, address, key, model string) *Provider {
 	return &Provider{model: model, client: anthropic.NewClient(
 		// Without this the client would also take credentials and addresses meant for other programs.
 		option.WithoutEnvironmentDefaults(), option.WithoutOpenTelemetry(),
-		option.WithBaseURL(address), option.WithAPIKey(key), option.WithHTTPClient(client),
-		option.WithRequestTimeout(callTimeout), option.WithMaxRetries(1),
-	)}, nil
+		option.WithBaseURL(address), option.WithAPIKey(key), option.WithHTTPClient(client), option.WithMaxRetries(1),
+	)}
 }
 
-type limitedTransport struct{ next http.RoundTripper }
-
-func (t limitedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	response, err := t.next.RoundTrip(r)
-	if err == nil {
-		response.Body = http.MaxBytesReader(nil, response.Body, maxResponseSize)
-	}
-	return response, err
+// NewDeepSeek prepares the calls to DeepSeek, which differs in how it takes the effort and the earlier exchanges.
+func NewDeepSeek(client *http.Client, address, key, model string) *Provider {
+	p := New(client, address, key, model)
+	p.deepSeek = true
+	return p
 }
-
-func (p *Provider) Name() string  { return "Anthropic" }
-func (p *Provider) Model() string { return p.model }
 
 // Answer only appends to the conversation, because the API ties the model's reasoning to what came before it.
 func (p *Provider) Answer(ctx context.Context, request assistant.Request) (string, assistant.Usage, error) {
@@ -89,6 +54,10 @@ func (p *Provider) Answer(ctx context.Context, request assistant.Request) (strin
 		// Each call repeats the previous ones, so the repeated part is read from the cache.
 		CacheControl: anthropic.NewCacheControlEphemeralParam(),
 	}
+	if p.deepSeek {
+		// It has no medium effort.
+		params.OutputConfig.Effort = anthropic.OutputConfigEffortHigh
+	}
 	run := make(map[string]assistant.Tool, len(request.Tools))
 	for _, tool := range request.Tools {
 		run[tool.Name] = tool
@@ -96,12 +65,18 @@ func (p *Provider) Answer(ctx context.Context, request assistant.Request) (strin
 			Name: tool.Name, Description: anthropic.String(tool.Description), InputSchema: schema(tool.Parameters),
 		}})
 	}
-	for _, exchange := range request.History {
-		params.Messages = append(params.Messages,
-			anthropic.NewUserMessage(anthropic.NewTextBlock(exchange.Question)),
-			anthropic.NewAssistantMessage(anthropic.NewTextBlock(exchange.Answer)))
+	question := request.Question
+	if p.deepSeek {
+		// It wants the reasoning back with its earlier answers. The panel does not keep it, so those answers go in the question.
+		question = withHistory(request)
+	} else {
+		for _, exchange := range request.History {
+			params.Messages = append(params.Messages,
+				anthropic.NewUserMessage(anthropic.NewTextBlock(exchange.Question)),
+				anthropic.NewAssistantMessage(anthropic.NewTextBlock(exchange.Answer)))
+		}
 	}
-	params.Messages = append(params.Messages, anthropic.NewUserMessage(anthropic.NewTextBlock(request.Question)))
+	params.Messages = append(params.Messages, anthropic.NewUserMessage(anthropic.NewTextBlock(question)))
 
 	var usage assistant.Usage
 	for call := 1; call <= maxCalls; call++ {
@@ -145,14 +120,28 @@ func (p *Provider) Answer(ctx context.Context, request assistant.Request) (strin
 	return "", usage, assistant.ErrIncomplete
 }
 
+func withHistory(request assistant.Request) string {
+	if len(request.History) == 0 {
+		return request.Question
+	}
+	var text strings.Builder
+	text.WriteString("Earlier in this conversation:\n\n")
+	for _, exchange := range request.History {
+		text.WriteString("Question: " + exchange.Question + "\nYour answer: " + exchange.Answer + "\n\n")
+	}
+	text.WriteString("Question to answer now: " + request.Question)
+	return text.String()
+}
+
 func result(ctx context.Context, tools map[string]assistant.Tool, use anthropic.ToolUseBlock) (content string, failed bool) {
 	tool, known := tools[use.Name]
 	if !known {
-		return "unknown tool", true
+		return "Error: unknown tool", true
 	}
 	content, err := tool.Run(ctx, json.RawMessage(use.JSON.Input.Raw()))
 	if err != nil {
-		return err.Error(), true
+		// DeepSeek ignores the mark of a failed call, so the text says it too.
+		return "Error: " + err.Error(), true
 	}
 	return content, false
 }
@@ -193,6 +182,9 @@ func describe(ctx context.Context, err error) error {
 	}
 	var refusal *anthropic.Error
 	if errors.As(err, &refusal) {
+		if refusal.StatusCode == http.StatusUnauthorized {
+			return assistant.ErrKeyRejected
+		}
 		return fmt.Errorf("status %d, %s, request %s", refusal.StatusCode, refusal.Type(), refusal.RequestID)
 	}
 	var failure *url.Error

@@ -5,13 +5,13 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"strconv"
 	"time"
 
 	"github.com/d-rouge/labcontroller/internal/assistant"
-	"github.com/d-rouge/labcontroller/internal/assistant/claude"
+	"github.com/d-rouge/labcontroller/internal/assistant/services"
 	"github.com/d-rouge/labcontroller/internal/auth"
 	"github.com/d-rouge/labcontroller/internal/controller"
+	"github.com/d-rouge/labcontroller/internal/web"
 )
 
 type config struct {
@@ -19,7 +19,7 @@ type config struct {
 	idle, absolute                                          time.Duration
 	environment                                             *auth.EnvironmentAccount
 	controller                                              *controller.Client
-	assistant                                               *assistant.Assistant
+	assistant                                               web.AssistantOptions
 }
 
 func loadConfig() (config, error) {
@@ -77,7 +77,7 @@ func loadConfig() (config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.assistant, err = loadAssistant()
+	cfg.assistant, err = loadAssistant(cfg.mode)
 	if err != nil {
 		return cfg, err
 	}
@@ -100,36 +100,28 @@ func loadController() (*controller.Client, error) {
 	return controller.New(address, token)
 }
 
-const defaultDailyQuestions = 30
-
-// loadAssistant returns nil without a key: the panel then sends nothing to an AI service.
-// To use another service, build its provider here.
-func loadAssistant() (*assistant.Assistant, error) {
-	key := os.Getenv("ASSISTANT_API_KEY")
-	if key == "" {
-		return nil, nil
+// loadAssistant leaves the AI service and its key to each user of the panel. Without an encryption key nobody can store one.
+func loadAssistant(mode string) (web.AssistantOptions, error) {
+	options := web.AssistantOptions{Limits: assistant.NewLimits()}
+	if encoded := os.Getenv("ASSISTANT_ENCRYPTION_KEY"); encoded != "" {
+		if err := os.Unsetenv("ASSISTANT_ENCRYPTION_KEY"); err != nil {
+			return options, errors.New("clear the encryption key from the process environment")
+		}
+		vault, err := assistant.NewVault(encoded)
+		if err != nil {
+			return options, err
+		}
+		options.Vault = vault
 	}
-	if err := os.Unsetenv("ASSISTANT_API_KEY"); err != nil {
-		return nil, errors.New("clear the assistant key from the process environment")
-	}
-	address, model := os.Getenv("ASSISTANT_URL"), os.Getenv("ASSISTANT_MODEL")
-	if address == "" {
-		address = claude.DefaultURL
-	}
-	if model == "" {
-		model = claude.DefaultModel
-	}
-	provider, err := claude.New(address, key, model)
-	if err != nil {
-		return nil, err
-	}
-	daily := defaultDailyQuestions
-	if value := os.Getenv("ASSISTANT_DAILY_QUESTIONS"); value != "" {
-		if daily, err = strconv.Atoi(value); err != nil {
-			return nil, errors.New("ASSISTANT_DAILY_QUESTIONS must be a whole number")
+	standIn := os.Getenv("ASSISTANT_TEST_URL")
+	if standIn != "" {
+		u, err := url.Parse(standIn)
+		if err != nil || mode != "development" || u.Scheme != "http" || !loopback(u.Hostname()) || "http://"+u.Host != standIn {
+			return options, errors.New("ASSISTANT_TEST_URL is only for a stand-in on this machine, in development")
 		}
 	}
-	return assistant.New(provider, daily)
+	options.Services = services.NewConnector(standIn)
+	return options, nil
 }
 
 func loadEnvironmentAccount(mode string) (*auth.EnvironmentAccount, error) {

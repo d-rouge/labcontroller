@@ -13,9 +13,10 @@ import { Route as IndexRouteImport } from "./routes/index"
 import { Route as ProtectedRouteImport } from "./routes/_protected"
 import { Route as LoginRouteImport } from "./routes/login"
 import { Route as ProtectedAnalysisRouteImport } from "./routes/_protected.analysis"
-import { Route as ProtectedAssistantRouteImport } from "./routes/_protected.assistant"
 import { Route as ProtectedDashboardRouteImport } from "./routes/_protected.dashboard"
 import { Route as ProtectedPortfolioRouteImport } from "./routes/_protected.portfolio"
+import { Route as ProtectedAssistantIndexRouteImport } from "./routes/_protected.assistant.index"
+import { Route as ProtectedAssistantSettingsRouteImport } from "./routes/_protected.assistant.settings"
 import { Route as ProtectedBacktestsIndexRouteImport } from "./routes/_protected.backtests.index"
 import { Route as ProtectedBacktestsBacktestIdRouteImport } from "./routes/_protected.backtests.$backtestId"
 import { Route as ProtectedBacktestsCompareRouteImport } from "./routes/_protected.backtests.compare"
@@ -49,11 +50,6 @@ const ProtectedAnalysisRoute = ProtectedAnalysisRouteImport.update({
   path: "/analysis",
   getParentRoute: () => ProtectedRoute,
 } as any)
-const ProtectedAssistantRoute = ProtectedAssistantRouteImport.update({
-  id: "/assistant",
-  path: "/assistant",
-  getParentRoute: () => ProtectedRoute,
-} as any)
 const ProtectedDashboardRoute = ProtectedDashboardRouteImport.update({
   id: "/dashboard",
   path: "/dashboard",
@@ -64,6 +60,17 @@ const ProtectedPortfolioRoute = ProtectedPortfolioRouteImport.update({
   path: "/portfolio",
   getParentRoute: () => ProtectedRoute,
 } as any)
+const ProtectedAssistantIndexRoute = ProtectedAssistantIndexRouteImport.update({
+  id: "/assistant/",
+  path: "/assistant/",
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedAssistantSettingsRoute =
+  ProtectedAssistantSettingsRouteImport.update({
+    id: "/assistant/settings",
+    path: "/assistant/settings",
+    getParentRoute: () => ProtectedRoute,
+  } as any)
 const ProtectedBacktestsIndexRoute = ProtectedBacktestsIndexRouteImport.update({
   id: "/backtests/",
   path: "/backtests/",
@@ -139,14 +146,15 @@ export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
   "/login": typeof LoginRoute
   "/analysis": typeof ProtectedAnalysisRoute
-  "/assistant": typeof ProtectedAssistantRoute
   "/dashboard": typeof ProtectedDashboardRoute
   "/portfolio": typeof ProtectedPortfolioRoute
+  "/assistant/settings": typeof ProtectedAssistantSettingsRoute
   "/backtests/$backtestId": typeof ProtectedBacktestsBacktestIdRoute
   "/backtests/compare": typeof ProtectedBacktestsCompareRoute
   "/backtests/new": typeof ProtectedBacktestsNewRoute
   "/bots/new": typeof ProtectedBotsNewRoute
   "/journal/new": typeof ProtectedJournalNewRoute
+  "/assistant/": typeof ProtectedAssistantIndexRoute
   "/backtests/": typeof ProtectedBacktestsIndexRoute
   "/bots/": typeof ProtectedBotsIndexRoute
   "/journal/": typeof ProtectedJournalIndexRoute
@@ -160,14 +168,15 @@ export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/login": typeof LoginRoute
   "/analysis": typeof ProtectedAnalysisRoute
-  "/assistant": typeof ProtectedAssistantRoute
   "/dashboard": typeof ProtectedDashboardRoute
   "/portfolio": typeof ProtectedPortfolioRoute
+  "/assistant/settings": typeof ProtectedAssistantSettingsRoute
   "/backtests/$backtestId": typeof ProtectedBacktestsBacktestIdRoute
   "/backtests/compare": typeof ProtectedBacktestsCompareRoute
   "/backtests/new": typeof ProtectedBacktestsNewRoute
   "/bots/new": typeof ProtectedBotsNewRoute
   "/journal/new": typeof ProtectedJournalNewRoute
+  "/assistant": typeof ProtectedAssistantIndexRoute
   "/backtests": typeof ProtectedBacktestsIndexRoute
   "/bots": typeof ProtectedBotsIndexRoute
   "/journal": typeof ProtectedJournalIndexRoute
@@ -183,14 +192,15 @@ export interface FileRoutesById {
   "/_protected": typeof ProtectedRouteWithChildren
   "/login": typeof LoginRoute
   "/_protected/analysis": typeof ProtectedAnalysisRoute
-  "/_protected/assistant": typeof ProtectedAssistantRoute
   "/_protected/dashboard": typeof ProtectedDashboardRoute
   "/_protected/portfolio": typeof ProtectedPortfolioRoute
+  "/_protected/assistant/settings": typeof ProtectedAssistantSettingsRoute
   "/_protected/backtests/$backtestId": typeof ProtectedBacktestsBacktestIdRoute
   "/_protected/backtests/compare": typeof ProtectedBacktestsCompareRoute
   "/_protected/backtests/new": typeof ProtectedBacktestsNewRoute
   "/_protected/bots/new": typeof ProtectedBotsNewRoute
   "/_protected/journal/new": typeof ProtectedJournalNewRoute
+  "/_protected/assistant/": typeof ProtectedAssistantIndexRoute
   "/_protected/backtests/": typeof ProtectedBacktestsIndexRoute
   "/_protected/bots/": typeof ProtectedBotsIndexRoute
   "/_protected/journal/": typeof ProtectedJournalIndexRoute
@@ -206,14 +216,15 @@ export interface FileRouteTypes {
     | "/"
     | "/login"
     | "/analysis"
-    | "/assistant"
     | "/dashboard"
     | "/portfolio"
+    | "/assistant/settings"
     | "/backtests/$backtestId"
     | "/backtests/compare"
     | "/backtests/new"
     | "/bots/new"
     | "/journal/new"
+    | "/assistant/"
     | "/backtests/"
     | "/bots/"
     | "/journal/"
@@ -227,14 +238,15 @@ export interface FileRouteTypes {
     | "/"
     | "/login"
     | "/analysis"
-    | "/assistant"
     | "/dashboard"
     | "/portfolio"
+    | "/assistant/settings"
     | "/backtests/$backtestId"
     | "/backtests/compare"
     | "/backtests/new"
     | "/bots/new"
     | "/journal/new"
+    | "/assistant"
     | "/backtests"
     | "/bots"
     | "/journal"
@@ -249,14 +261,15 @@ export interface FileRouteTypes {
     | "/_protected"
     | "/login"
     | "/_protected/analysis"
-    | "/_protected/assistant"
     | "/_protected/dashboard"
     | "/_protected/portfolio"
+    | "/_protected/assistant/settings"
     | "/_protected/backtests/$backtestId"
     | "/_protected/backtests/compare"
     | "/_protected/backtests/new"
     | "/_protected/bots/new"
     | "/_protected/journal/new"
+    | "/_protected/assistant/"
     | "/_protected/backtests/"
     | "/_protected/bots/"
     | "/_protected/journal/"
@@ -303,13 +316,6 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProtectedAnalysisRouteImport
       parentRoute: typeof ProtectedRoute
     }
-    "/_protected/assistant": {
-      id: "/_protected/assistant"
-      path: "/assistant"
-      fullPath: "/assistant"
-      preLoaderRoute: typeof ProtectedAssistantRouteImport
-      parentRoute: typeof ProtectedRoute
-    }
     "/_protected/dashboard": {
       id: "/_protected/dashboard"
       path: "/dashboard"
@@ -322,6 +328,20 @@ declare module "@tanstack/react-router" {
       path: "/portfolio"
       fullPath: "/portfolio"
       preLoaderRoute: typeof ProtectedPortfolioRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/assistant/": {
+      id: "/_protected/assistant/"
+      path: "/assistant"
+      fullPath: "/assistant/"
+      preLoaderRoute: typeof ProtectedAssistantIndexRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/assistant/settings": {
+      id: "/_protected/assistant/settings"
+      path: "/assistant/settings"
+      fullPath: "/assistant/settings"
+      preLoaderRoute: typeof ProtectedAssistantSettingsRouteImport
       parentRoute: typeof ProtectedRoute
     }
     "/_protected/backtests/": {
@@ -420,14 +440,15 @@ declare module "@tanstack/react-router" {
 
 interface ProtectedRouteChildren {
   ProtectedAnalysisRoute: typeof ProtectedAnalysisRoute
-  ProtectedAssistantRoute: typeof ProtectedAssistantRoute
   ProtectedDashboardRoute: typeof ProtectedDashboardRoute
   ProtectedPortfolioRoute: typeof ProtectedPortfolioRoute
+  ProtectedAssistantSettingsRoute: typeof ProtectedAssistantSettingsRoute
   ProtectedBacktestsBacktestIdRoute: typeof ProtectedBacktestsBacktestIdRoute
   ProtectedBacktestsCompareRoute: typeof ProtectedBacktestsCompareRoute
   ProtectedBacktestsNewRoute: typeof ProtectedBacktestsNewRoute
   ProtectedBotsNewRoute: typeof ProtectedBotsNewRoute
   ProtectedJournalNewRoute: typeof ProtectedJournalNewRoute
+  ProtectedAssistantIndexRoute: typeof ProtectedAssistantIndexRoute
   ProtectedBacktestsIndexRoute: typeof ProtectedBacktestsIndexRoute
   ProtectedBotsIndexRoute: typeof ProtectedBotsIndexRoute
   ProtectedJournalIndexRoute: typeof ProtectedJournalIndexRoute
@@ -440,14 +461,15 @@ interface ProtectedRouteChildren {
 
 const ProtectedRouteChildren: ProtectedRouteChildren = {
   ProtectedAnalysisRoute: ProtectedAnalysisRoute,
-  ProtectedAssistantRoute: ProtectedAssistantRoute,
   ProtectedDashboardRoute: ProtectedDashboardRoute,
   ProtectedPortfolioRoute: ProtectedPortfolioRoute,
+  ProtectedAssistantSettingsRoute: ProtectedAssistantSettingsRoute,
   ProtectedBacktestsBacktestIdRoute: ProtectedBacktestsBacktestIdRoute,
   ProtectedBacktestsCompareRoute: ProtectedBacktestsCompareRoute,
   ProtectedBacktestsNewRoute: ProtectedBacktestsNewRoute,
   ProtectedBotsNewRoute: ProtectedBotsNewRoute,
   ProtectedJournalNewRoute: ProtectedJournalNewRoute,
+  ProtectedAssistantIndexRoute: ProtectedAssistantIndexRoute,
   ProtectedBacktestsIndexRoute: ProtectedBacktestsIndexRoute,
   ProtectedBotsIndexRoute: ProtectedBotsIndexRoute,
   ProtectedJournalIndexRoute: ProtectedJournalIndexRoute,

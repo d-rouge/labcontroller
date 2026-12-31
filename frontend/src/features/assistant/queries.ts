@@ -1,9 +1,9 @@
 import { queryOptions, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { AssistantStatus } from "@/api/generated/types.gen"
-import { askAssistant, getAssistant } from "@/api/generated/sdk.gen"
-import { zAssistantAnswer, zAssistantStatus } from "@/api/generated/zod.gen"
-import { request } from "@/api/http"
-import { history, isPending, type Exchange } from "./model"
+import type { AssistantService, AssistantStatus } from "@/api/generated/types.gen"
+import { askAssistant, deleteAssistantSettings, getAssistant, getAssistantSettings, saveAssistantSettings } from "@/api/generated/sdk.gen"
+import { zAssistantAnswer, zAssistantSettings, zAssistantStatus } from "@/api/generated/zod.gen"
+import { request, requestEmpty } from "@/api/http"
+import { history, isPending, settingsChoice, type Exchange, type SettingsValues } from "./model"
 
 export const assistantQuery = (scope: string) => queryOptions({
   queryKey: ["assistant", scope],
@@ -11,6 +11,24 @@ export const assistantQuery = (scope: string) => queryOptions({
   meta: { sessionScope: scope },
   retry: false,
 })
+
+export const assistantSettingsQuery = (scope: string) => queryOptions({
+  queryKey: ["assistant-settings", scope],
+  queryFn: ({ signal }) => request(getAssistantSettings({ signal }), zAssistantSettings, signal),
+  meta: { sessionScope: scope },
+  retry: false,
+})
+
+export function saveSettings(values: SettingsValues, signal: AbortSignal) {
+  return request(saveAssistantSettings({ body: settingsChoice(values), signal }), zAssistantSettings, signal)
+}
+
+export function removeSettings(signal: AbortSignal) {
+  return requestEmpty(deleteAssistantSettings({ signal }), signal)
+}
+
+// What the page told the user about where the data goes.
+export type Destination = { service: AssistantService; model: string }
 
 const none: Exchange[] = []
 
@@ -34,9 +52,9 @@ export function useConversation(scope: string) {
 
   // Leaving the page does not cancel the question, because it is already paid for.
   const { mutate } = useMutation({
-    mutationFn: ({ question, earlier, includeJournal }: { id: string; question: string; earlier: Exchange[]; includeJournal: boolean }) => {
+    mutationFn: ({ question, earlier, includeJournal, to }: { id: string; question: string; earlier: Exchange[]; includeJournal: boolean; to: Destination }) => {
       const { signal } = new AbortController()
-      return request(askAssistant({ body: { question, history: history(earlier), includeJournal }, signal }), zAssistantAnswer, signal)
+      return request(askAssistant({ body: { question, history: history(earlier), includeJournal, ...to }, signal }), zAssistantAnswer, signal)
     },
     meta: { sessionScope: scope },
     onSuccess: (answer, { id }) => {
@@ -53,10 +71,10 @@ export function useConversation(scope: string) {
   return {
     exchanges,
     pending: exchanges.some(isPending),
-    ask: (question: string, includeJournal: boolean) => {
+    ask: (question: string, includeJournal: boolean, to: Destination) => {
       const id = crypto.randomUUID()
       client.setQueryData(key, [...exchanges, { id, question }])
-      mutate({ id, question, earlier: exchanges, includeJournal })
+      mutate({ id, question, earlier: exchanges, includeJournal, to })
     },
     clear: () => client.setQueryData(key, []),
   }

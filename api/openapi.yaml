@@ -617,7 +617,8 @@ paths:
         Not idempotent: every accepted question counts toward the daily limit and has a cost, so clients must not retry it automatically.
         Fails with 409 and assistant_busy while another question of the account is running, and with 429 and assistant_daily_limit or
         rate_limited when no question can be accepted. A 502 has the code assistant_refused or assistant_incomplete.
-        A 503 has the code assistant_not_configured or assistant_unavailable. A 504 has the code assistant_timeout.
+        A 503 has the code assistant_not_configured, assistant_key_rejected or assistant_unavailable. A 504 has the code assistant_timeout.
+        A 409 with assistant_service_changed means that the account now uses another service or model: nothing was sent.
       requestBody:
         required: true
         content:
@@ -639,6 +640,64 @@ paths:
         '502': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
         '504': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/assistant/settings:
+    get:
+      operationId: getAssistantSettings
+      summary: Show which AI service the signed-in account uses
+      description: The key is never returned. Nobody can see the settings of another account, not even an administrator.
+      responses:
+        '200':
+          description: The current choice and the available services.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssistantSettings'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      operationId: saveAssistantSettings
+      summary: Choose the AI service of the signed-in account, with its model, key and daily limit
+      description: |
+        Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+        From then on the questions of the account and the data read to answer them go to that service, at the expense of the key's owner.
+        The key is stored encrypted. Without a key the stored one is kept, which fails with 409 and assistant_key_required
+        when there is none or it belongs to another service. The key is not tried. A 503 has the code
+        assistant_encryption_missing when the server has no encryption key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AssistantChoice'}
+      responses:
+        '200':
+          description: The saved choice.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssistantSettings'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteAssistantSettings
+      summary: Delete the key of the signed-in account and turn its assistant off
+      description: Requires the configured browser origin. Repeating the request has no further effect.
+      responses:
+        '204':
+          description: The account has no AI service. The response has no content.
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
   /api/accounts:
     get:
@@ -1629,11 +1688,56 @@ components:
       additionalProperties: false
       required: [enabled]
       properties:
-        enabled: {type: boolean, description: False until whoever installs the panel configures an AI service. The other fields are then absent.}
+        enabled: {type: boolean, description: False until the account has an AI service with a usable key. The other fields are then absent.}
+        service: {$ref: '#/components/schemas/AssistantService'}
         provider: {type: string, description: Company that receives the questions and the data.}
         model: {type: string}
-        dailyQuestions: {type: integer, minimum: 1, description: Questions each account can ask per day in UTC.}
+        dailyQuestions: {type: integer, minimum: 1, description: Questions the account can ask per day in UTC.}
         remainingQuestions: {type: integer, minimum: 0}
+    AssistantService:
+      type: string
+      enum: [openai, anthropic, deepseek]
+    AssistantChoice:
+      type: object
+      additionalProperties: false
+      required: [service, model, dailyQuestions]
+      properties:
+        service: {$ref: '#/components/schemas/AssistantService'}
+        model: {type: string, minLength: 1, maxLength: 100, pattern: '^[a-z0-9][a-z0-9._:-]*$'}
+        dailyQuestions: {type: integer, minimum: 1, maximum: 1000, description: 'Limit that the account sets for itself, per day in UTC.'}
+        apiKey: {type: string, minLength: 8, maxLength: 500, pattern: '^[!-~]+$', writeOnly: true}
+    AssistantSettings:
+      type: object
+      additionalProperties: false
+      required: [encryptionReady, services]
+      properties:
+        encryptionReady: {type: boolean, description: Whether the server has the encryption key that is needed to store a key.}
+        services:
+          type: array
+          items: {$ref: '#/components/schemas/AssistantServiceOption'}
+        current: {$ref: '#/components/schemas/AssistantCurrentService'}
+    AssistantServiceOption:
+      type: object
+      additionalProperties: false
+      required: [service, name, models]
+      properties:
+        service: {$ref: '#/components/schemas/AssistantService'}
+        name: {type: string}
+        models:
+          type: array
+          minItems: 1
+          description: Suggested models, the default first. Others are accepted too.
+          items: {type: string}
+    AssistantCurrentService:
+      type: object
+      additionalProperties: false
+      required: [service, model, dailyQuestions, keyReadable, updatedAt]
+      properties:
+        service: {$ref: '#/components/schemas/AssistantService'}
+        model: {type: string}
+        dailyQuestions: {type: integer}
+        keyReadable: {type: boolean, description: False when the encryption key of the server has changed. The key must then be entered again.}
+        updatedAt: {type: string, format: date-time}
     AssistantExchange:
       type: object
       additionalProperties: false
@@ -1644,8 +1748,14 @@ components:
     AssistantQuestion:
       type: object
       additionalProperties: false
-      required: [question, history, includeJournal]
+      required: [question, history, includeJournal, service, model]
       properties:
+        service: {$ref: '#/components/schemas/AssistantService'}
+        model:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: With service, what the user was told about where the data goes. The question fails if it is no longer true.
         question: {type: string, minLength: 1, maxLength: 2000, pattern: '\S'}
         history:
           type: array

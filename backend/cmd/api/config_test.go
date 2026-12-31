@@ -39,6 +39,33 @@ func TestLoadEnvironmentAccount(t *testing.T) {
 	}
 }
 
+func TestLoadAssistant(t *testing.T) {
+	const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	for _, test := range []struct {
+		name, mode, key, standIn string
+		wantVault, wantError     bool
+	}{
+		{name: "without a key", mode: "production"},
+		{name: "with a key", mode: "production", key: key, wantVault: true},
+		{name: "short key", mode: "production", key: "c2hvcnQ=", wantError: true},
+		{name: "stand-in", mode: "development", key: key, standIn: "http://127.0.0.1:9", wantVault: true},
+		{name: "stand-in in production", mode: "production", key: key, standIn: "http://127.0.0.1:9", wantError: true},
+		{name: "stand-in elsewhere", mode: "development", key: key, standIn: "http://example.com", wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setOptionalEnv(t, "ASSISTANT_ENCRYPTION_KEY", test.key)
+			setOptionalEnv(t, "ASSISTANT_TEST_URL", test.standIn)
+			options, err := loadAssistant(test.mode)
+			if (err != nil) != test.wantError || (err == nil && (options.Vault != nil) != test.wantVault) {
+				t.Fatalf("%+v, %v", options, err)
+			}
+			if _, exists := os.LookupEnv("ASSISTANT_ENCRYPTION_KEY"); err == nil && exists {
+				t.Fatal("the key remains in the environment")
+			}
+		})
+	}
+}
+
 func setOptionalEnv(t *testing.T, name, value string) {
 	t.Helper()
 	t.Setenv(name, value)

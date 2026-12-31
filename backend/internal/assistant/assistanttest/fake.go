@@ -1,4 +1,5 @@
-// Package assistanttest imitates the Messages API of Anthropic for tests, without a model and without cost.
+// Package assistanttest imitates the AI services for tests, without a model and without cost: the Responses API of OpenAI,
+// and the Messages API of Anthropic and DeepSeek. Scripts see and return the same items for all of them.
 package assistanttest
 
 import (
@@ -12,56 +13,75 @@ import (
 // Key is what the fake expects from the panel. It is not a real key.
 const Key = "fixture-assistant-key"
 
-// Block is a part of a message: a text, a call of a tool or the result of a call.
-type Block struct {
-	Type      string          `json:"type"`
-	Text      string          `json:"text,omitempty"`
+// Item is a part of a conversation: a message, encrypted reasoning, a call of a tool or the result of a call.
+type Item struct {
+	Type      string          `json:"type,omitempty"`
 	ID        string          `json:"id,omitempty"`
+	Role      string          `json:"role,omitempty"`
+	Phase     string          `json:"phase,omitempty"`
+	Status    string          `json:"status,omitempty"`
+	Content   json.RawMessage `json:"content,omitempty"`
+	CallID    string          `json:"call_id,omitempty"`
 	Name      string          `json:"name,omitempty"`
-	Input     json.RawMessage `json:"input,omitempty"`
-	ToolUseID string          `json:"tool_use_id,omitempty"`
-	IsError   bool            `json:"is_error,omitempty"`
-	Content   []Block         `json:"content,omitempty"`
-	Thinking  *string         `json:"thinking,omitempty"`
-	Signature string          `json:"signature,omitempty"`
+	Arguments string          `json:"arguments,omitempty"`
+	Output    string          `json:"output,omitempty"`
+	Encrypted string          `json:"encrypted_content,omitempty"`
 }
+
+// Failed tells whether a result reports an error to the model.
+func (i Item) Failed() bool { return strings.HasPrefix(i.Output, "Error: ") }
 
 // Request is the part of a request that the tests look at.
 type Request struct {
-	Model    string  `json:"model"`
-	System   []Block `json:"system"`
-	Messages []struct {
-		Role    string  `json:"role"`
-		Content []Block `json:"content"`
-	} `json:"messages"`
+	Model string `json:"model"`
+	Input []Item `json:"input"`
 	Tools []struct {
 		Name string `json:"name"`
 	} `json:"tools"`
-	ToolChoice struct {
-		Type string `json:"type"`
-	} `json:"tool_choice"`
-	Raw string `json:"-"`
+	ToolChoice string `json:"tool_choice"`
+	Store      *bool  `json:"store"`
+	// Service is openai, anthropic or deepseek, and Raw is the request as it arrived.
+	Service string `json:"-"`
+	Raw     string `json:"-"`
 }
 
-// Results are the results of the calls that the last message answers.
-func (r Request) Results() []Block { return r.Messages[len(r.Messages)-1].Content }
+// Results are the results of the calls at the end of the conversation.
+func (r Request) Results() []Item {
+	start := len(r.Input)
+	for start > 0 && r.Input[start-1].Type == "function_call_output" {
+		start--
+	}
+	return r.Input[start:]
+}
 
-// Reply is what the model says next. The zero status means success.
+// Reply is what the model says next. The zero HTTP status means success, and Incomplete is the reason for stopping early.
 type Reply struct {
 	Status     int
-	StopReason string
-	Content    []Block
+	Incomplete string
+	Output     []Item
 }
 
 // Call asks for a tool. The input is JSON.
-func Call(name, input string) Block {
-	return Block{Type: "tool_use", Name: name, Input: json.RawMessage(input)}
+func Call(name, input string) Item {
+	return Item{Type: "function_call", Name: name, Arguments: input}
 }
 
-func Calls(calls ...Block) Reply { return Reply{StopReason: "tool_use", Content: calls} }
+func Calls(calls ...Item) Reply { return Reply{Output: calls} }
 
 func Says(text string) Reply {
-	return Reply{StopReason: "end_turn", Content: []Block{{Type: "text", Text: text}}}
+	return Reply{Output: []Item{content("final_answer", "output_text", "text", text)}}
+}
+
+// Comments is a remark that comes before the answer.
+func Comments(text string) Item { return content("commentary", "output_text", "text", text) }
+
+func Refuses() Reply {
+	return Reply{Output: []Item{content("final_answer", "refusal", "refusal", "I cannot help with that.")}}
+}
+
+func content(phase, kind, field, text string) Item {
+	parts, _ := json.Marshal([]map[string]any{{"type": kind, field: text}})
+	return Item{Type: "message", Role: "assistant", Phase: phase, Content: parts}
 }
 
 // Fake answers with what Script returns for each request, and keeps the requests.
@@ -89,17 +109,28 @@ func (f *Fake) Requests() []Request {
 }
 
 func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	service, known := map[string]string{"/v1/responses": "openai", "/v1/messages": "anthropic", "/anthropic/v1/messages": "deepseek"}[r.URL.Path]
 	var request Request
 	raw := json.RawMessage{}
-	if r.Method != http.MethodPost || r.URL.Path != "/v1/messages" || json.NewDecoder(r.Body).Decode(&raw) != nil ||
-		json.Unmarshal(raw, &request) != nil || len(request.Messages) == 0 {
-		fail(w, http.StatusBadRequest, "invalid_request_error")
+	if !known || r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&raw) != nil {
+		fail(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	var err error
+	if service == "openai" {
+		err = json.Unmarshal(raw, &request)
+	} else {
+		request, err = readMessages(raw)
+	}
+	if err != nil || len(request.Input) == 0 {
+		fail(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
 	if r.Header.Get("Authorization") != "Bearer "+Key {
-		fail(w, http.StatusUnauthorized, "authentication_error")
+		fail(w, http.StatusUnauthorized, "invalid_api_key")
 		return
 	}
+	request.Service = service
 	request.Raw = string(raw)
 	f.mu.Lock()
 	f.requests = append(f.requests, request)
@@ -108,27 +139,37 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	reply := script(r, request)
 	if reply.Status != 0 {
-		fail(w, reply.Status, "api_error")
+		fail(w, reply.Status, "server_error")
 		return
 	}
-	// Models that always reason return an empty block with a signature, which must come back unchanged.
-	empty := ""
-	content := []Block{{Type: "thinking", Thinking: &empty, Signature: fmt.Sprintf("signature-%d", call)}}
-	for i, block := range reply.Content {
-		if block.Type == "tool_use" {
-			block.ID = fmt.Sprintf("toolu_%d_%d", call, i)
+	if service != "openai" {
+		answer(w, http.StatusOK, message(request, reply, call))
+		return
+	}
+	// The reasoning is returned encrypted and must come back unchanged.
+	output := []Item{{Type: "reasoning", ID: fmt.Sprintf("rs_%d", call), Encrypted: fmt.Sprintf("encrypted-%d", call)}}
+	for i, item := range reply.Output {
+		item.ID, item.Status = fmt.Sprintf("item_%d_%d", call, i), "completed"
+		if item.Type == "function_call" {
+			item.CallID = fmt.Sprintf("call_%d_%d", call, i)
 		}
-		content = append(content, block)
+		output = append(output, item)
+	}
+	status, incomplete := "completed", any(nil)
+	if reply.Incomplete != "" {
+		status, incomplete = "incomplete", map[string]string{"reason": reply.Incomplete}
 	}
 	answer(w, http.StatusOK, map[string]any{
-		"id": fmt.Sprintf("msg_%d", call), "type": "message", "role": "assistant", "model": request.Model,
-		"content": content, "stop_reason": reply.StopReason, "stop_sequence": nil,
-		"usage": map[string]int{"input_tokens": 100, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 10, "output_tokens": 30},
+		"id": fmt.Sprintf("resp_%d", call), "object": "response", "model": request.Model, "status": status,
+		"error": nil, "incomplete_details": incomplete, "output": output,
+		"usage": map[string]any{
+			"input_tokens": 130, "input_tokens_details": map[string]int{"cached_tokens": 10, "cache_write_tokens": 20}, "output_tokens": 30,
+		},
 	})
 }
 
-func fail(w http.ResponseWriter, status int, kind string) {
-	answer(w, status, map[string]any{"type": "error", "error": map[string]string{"type": kind, "message": "fake failure"}})
+func fail(w http.ResponseWriter, status int, code string) {
+	answer(w, status, map[string]any{"error": map[string]string{"code": code, "message": "fake failure"}})
 }
 
 func answer(w http.ResponseWriter, status int, body any) {
@@ -140,8 +181,8 @@ func answer(w http.ResponseWriter, status int, body any) {
 // Summary reads the portfolio, the whole analysis and the journal when allowed, and answers with figures from them.
 func Summary(request Request) Reply {
 	results := request.Results()
-	if results[0].Type != "tool_result" {
-		calls := []Block{Call("portfolio", `{}`), Call("analysis", `{"mode":"paper","period":"all"}`)}
+	if len(results) == 0 {
+		calls := []Item{Call("portfolio", `{}`), Call("analysis", `{"mode":"paper","period":"all"}`)}
 		for _, tool := range request.Tools {
 			if tool.Name == "journal" {
 				calls = append(calls, Call("journal", `{}`))
@@ -166,7 +207,7 @@ func Summary(request Request) Reply {
 				Items []struct{} `json:"items"`
 			} `json:"data"`
 		}
-		if result.IsError || len(result.Content) == 0 || json.Unmarshal([]byte(result.Content[0].Text), &read) != nil {
+		if json.Unmarshal([]byte(result.Output), &read) != nil {
 			lines = append(lines, "Una parte dei dati non è leggibile.")
 			continue
 		}

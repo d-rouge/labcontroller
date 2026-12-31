@@ -31,14 +31,19 @@ const (
 )
 
 func (s *api) GetAssistant(ctx context.Context, _ contract.GetAssistantRequestObject) (contract.GetAssistantResponseObject, error) {
-	if s.assistant == nil {
-		return contract.GetAssistant200JSONResponse{}, nil
+	status := contract.GetAssistant200JSONResponse{}
+	chosen, err := s.chosenService(ctx)
+	if err != nil {
+		return nil, s.storeError(ctx, err, "GetAssistant", "", "service_unavailable")
 	}
-	provider, model := s.assistant.Name(), s.assistant.Model()
-	daily, remaining := s.assistant.DailyQuestions(), s.assistant.Remaining(currentSession(ctx).AccountID)
-	return contract.GetAssistant200JSONResponse{
-		Enabled: true, Provider: &provider, Model: &model, DailyQuestions: &daily, RemainingQuestions: &remaining,
-	}, nil
+	if chosen == nil {
+		return status, nil
+	}
+	service := contract.AssistantService(chosen.ID)
+	remaining := s.assistant.Limits.Remaining(currentSession(ctx).AccountID, chosen.daily)
+	status.Enabled, status.Service, status.Provider, status.Model = true, &service, &chosen.Name, &chosen.model
+	status.DailyQuestions, status.RemainingQuestions = &chosen.daily, &remaining
+	return status, nil
 }
 
 // allowLongAnswers extends the write deadline of the server for the one operation that waits for an external service.
@@ -61,11 +66,24 @@ func (s *api) AskAssistant(ctx context.Context, req contract.AskAssistantRequest
 	if req.Body == nil {
 		return nil, apiError{http.StatusBadRequest, "invalid_request"}
 	}
-	if s.assistant == nil {
+	chosen, err := s.chosenService(ctx)
+	if err != nil {
+		return nil, s.storeError(ctx, err, "AskAssistant", "", "service_unavailable")
+	}
+	if chosen == nil {
 		return nil, apiError{http.StatusServiceUnavailable, "assistant_not_configured"}
 	}
+	// The user agreed to send the data to the company that the page named.
+	if chosen.ID != string(req.Body.Service) || chosen.model != req.Body.Model {
+		return nil, apiError{http.StatusConflict, "assistant_service_changed"}
+	}
+	provider, err := s.assistant.Services.Open(chosen.ID, chosen.key, chosen.model)
+	if err != nil {
+		s.logger.Error("open the AI service", "cause", err.Error(), "requestId", requestID(ctx))
+		return nil, apiError{http.StatusServiceUnavailable, "assistant_unavailable"}
+	}
 	account := currentSession(ctx).AccountID
-	release, err := s.assistant.Reserve(account)
+	release, err := s.assistant.Limits.Reserve(account, chosen.daily)
 	if err != nil {
 		failure := apiError{http.StatusTooManyRequests, "rate_limited"}
 		switch {
@@ -89,7 +107,7 @@ func (s *api) AskAssistant(ctx context.Context, req contract.AskAssistantRequest
 		history = append(history, assistant.Exchange{Question: exchange.Question, Answer: answer})
 	}
 	started := time.Now()
-	answer, usage, err := s.assistant.Answer(ctx, assistant.Request{
+	answer, usage, err := provider.Answer(ctx, assistant.Request{
 		Instructions: assistant.Instructions(req.Body.IncludeJournal), History: history,
 		Question: assistant.Dated(req.Body.Question, started), Tools: reader.tools(req.Body.IncludeJournal),
 	})
@@ -99,14 +117,14 @@ func (s *api) AskAssistant(ctx context.Context, req contract.AskAssistantRequest
 		outcome, err = failure.code, failure
 	}
 	s.record(ctx, "AskAssistant", "", outcome)
-	s.logger.Info("assistant usage", "actorId", account, "model", s.assistant.Model(), "result", outcome,
+	s.logger.Info("assistant usage", "actorId", account, "service", chosen.ID, "model", chosen.model, "result", outcome,
 		"inputTokens", usage.Input, "cacheReadTokens", usage.CacheRead, "cacheWriteTokens", usage.CacheWrite, "outputTokens", usage.Output,
 		"reads", reader.reads, "milliseconds", time.Since(started).Milliseconds(), "requestId", requestID(ctx))
 	if err != nil {
 		return nil, err
 	}
 	return contract.AskAssistant200JSONResponse{
-		Answer: knownMarks(answer, len(reader.sources)), Sources: reader.sources, RemainingQuestions: s.assistant.Remaining(account),
+		Answer: knownMarks(answer, len(reader.sources)), Sources: reader.sources, RemainingQuestions: s.assistant.Limits.Remaining(account, chosen.daily),
 	}, nil
 }
 
@@ -116,6 +134,8 @@ func answerError(err error) apiError {
 		return apiError{http.StatusBadGateway, "assistant_refused"}
 	case errors.Is(err, assistant.ErrIncomplete):
 		return apiError{http.StatusBadGateway, "assistant_incomplete"}
+	case errors.Is(err, assistant.ErrKeyRejected):
+		return apiError{http.StatusServiceUnavailable, "assistant_key_rejected"}
 	case errors.Is(err, context.DeadlineExceeded):
 		return apiError{http.StatusGatewayTimeout, "assistant_timeout"}
 	default:

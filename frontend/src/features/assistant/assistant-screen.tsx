@@ -1,16 +1,18 @@
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { useId, useRef, useState } from "react"
 import type { AssistantStatus } from "@/api/generated/types.gen"
 import { HTTPError, NetworkError } from "@/api/http"
 import { FormField } from "@/components/form-field"
 import { LoadFailure, Loading } from "@/components/load-status"
 import { PageHeading } from "@/components/page-heading"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useSessionActivity } from "@/features/auth/use-session-activity"
+import { cn } from "@/lib/utils"
 import { Answer } from "./answer"
 import { isPending } from "./model"
-import { assistantQuery, useConversation } from "./queries"
+import { assistantQuery, useConversation, type Destination } from "./queries"
 
 const maxQuestion = 2000
 
@@ -27,8 +29,10 @@ const failures: Record<string, string> = {
   assistant_refused: "Il servizio AI ha rifiutato di rispondere a questa domanda. Prova a formularla in un altro modo.",
   assistant_incomplete: "Il servizio AI non ha completato la risposta. Prova con una domanda più ristretta.",
   assistant_timeout: "La risposta ha richiesto troppo tempo. Prova con una domanda più ristretta.",
-  assistant_unavailable: "Il servizio AI non è utilizzabile in questo momento. Se continua, chi gestisce il server deve controllarne la configurazione.",
-  assistant_not_configured: "L’assistente è stato disattivato.",
+  assistant_unavailable: "Il servizio AI non è utilizzabile in questo momento. Se continua, controlla il credito e il modello nel tuo account del fornitore.",
+  assistant_key_rejected: "Il fornitore ha rifiutato la tua chiave. Sostituiscila nelle impostazioni dell’assistente.",
+  assistant_service_changed: "Hai cambiato fornitore o modello in un’altra scheda. Niente è stato inviato: controlla qui sotto dove vanno i dati e riprova.",
+  assistant_not_configured: "L’assistente non ha più una chiave. Inseriscine una nelle impostazioni.",
 }
 
 function failureMessage(error: unknown) {
@@ -40,13 +44,16 @@ export function AssistantScreen({ scope }: { scope: string }) {
   const { data, error, refetch } = useQuery(assistantQuery(scope))
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-10 md:px-10 md:py-14">
-      <PageHeading title="Assistente" />
-      {data ? data.enabled ? <Conversation scope={scope} status={data} /> : (
-        <div className="mt-8 max-w-3xl space-y-2 rounded-xl bg-card p-6 ring-1 ring-foreground/10">
+      <PageHeading title="Assistente">
+        {data?.enabled && <Link to="/assistant/settings" className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4")}>Impostazioni</Link>}
+      </PageHeading>
+      {data ? data.service && data.model ? <Conversation scope={scope} status={data} to={{ service: data.service, model: data.model }} /> : (
+        <div className="mt-8 max-w-3xl space-y-4 rounded-xl bg-card p-6 ring-1 ring-foreground/10">
           <p role="status" className="font-medium">L’assistente non è attivo.</p>
           <p className="text-muted-foreground">
-            Per attivarlo, chi gestisce il server deve collegare un servizio AI. Fino ad allora il pannello non invia dati a nessun servizio AI.
+            Per attivarlo, scegli un fornitore e inserisci la tua chiave API. Fino ad allora il pannello non invia i tuoi dati a nessun servizio AI.
           </p>
+          <Link to="/assistant/settings" className={cn(buttonVariants(), "h-11 px-5")}>Configura l’assistente</Link>
         </div>
       ) : (
         <div className="mt-8">
@@ -60,7 +67,7 @@ export function AssistantScreen({ scope }: { scope: string }) {
   )
 }
 
-function Conversation({ scope, status }: { scope: string; status: AssistantStatus }) {
+function Conversation({ scope, status, to }: { scope: string; status: AssistantStatus; to: Destination }) {
   const { exchanges, pending, ask, clear } = useConversation(scope)
   const extendSession = useSessionActivity()
   const field = useRef<HTMLTextAreaElement>(null)
@@ -78,7 +85,7 @@ function Conversation({ scope, status }: { scope: string; status: AssistantStatu
       field.current?.focus()
       return
     }
-    ask(text, journal)
+    ask(text, journal, to)
     setQuestion("")
     setError(undefined)
   }

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AskAssistantData, AskAssistantErrors, AskAssistantResponses, CancelBacktestData, CancelBacktestErrors, CancelBacktestResponses, CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBacktestData, CreateBacktestErrors, CreateBacktestResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetAnalysisData, GetAnalysisErrors, GetAnalysisResponses, GetAssistantData, GetAssistantErrors, GetAssistantResponses, GetBacktestData, GetBacktestErrors, GetBacktestReportData, GetBacktestReportErrors, GetBacktestReportResponses, GetBacktestResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBacktestsData, ListBacktestsErrors, ListBacktestsResponses, ListBacktestTradesData, ListBacktestTradesErrors, ListBacktestTradesResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
+import type { AskAssistantData, AskAssistantErrors, AskAssistantResponses, CancelBacktestData, CancelBacktestErrors, CancelBacktestResponses, CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBacktestData, CreateBacktestErrors, CreateBacktestResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteAssistantSettingsData, DeleteAssistantSettingsErrors, DeleteAssistantSettingsResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetAnalysisData, GetAnalysisErrors, GetAnalysisResponses, GetAssistantData, GetAssistantErrors, GetAssistantResponses, GetAssistantSettingsData, GetAssistantSettingsErrors, GetAssistantSettingsResponses, GetBacktestData, GetBacktestErrors, GetBacktestReportData, GetBacktestReportErrors, GetBacktestReportResponses, GetBacktestResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBacktestsData, ListBacktestsErrors, ListBacktestsResponses, ListBacktestTradesData, ListBacktestTradesErrors, ListBacktestTradesResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, SaveAssistantSettingsData, SaveAssistantSettingsErrors, SaveAssistantSettingsResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -456,7 +456,8 @@ export const getAssistant = <ThrowOnError extends boolean = false>(options?: Opt
  * Not idempotent: every accepted question counts toward the daily limit and has a cost, so clients must not retry it automatically.
  * Fails with 409 and assistant_busy while another question of the account is running, and with 429 and assistant_daily_limit or
  * rate_limited when no question can be accepted. A 502 has the code assistant_refused or assistant_incomplete.
- * A 503 has the code assistant_not_configured or assistant_unavailable. A 504 has the code assistant_timeout.
+ * A 503 has the code assistant_not_configured, assistant_key_rejected or assistant_unavailable. A 504 has the code assistant_timeout.
+ * A 409 with assistant_service_changed means that the account now uses another service or model: nothing was sent.
  *
  */
 export const askAssistant = <ThrowOnError extends boolean = false>(options: Options<AskAssistantData, ThrowOnError>): RequestResult<AskAssistantResponses, AskAssistantErrors, ThrowOnError> => (options.client ?? client).post<AskAssistantResponses, AskAssistantErrors, ThrowOnError>({
@@ -466,6 +467,60 @@ export const askAssistant = <ThrowOnError extends boolean = false>(options: Opti
             type: 'apiKey'
         }],
     url: '/api/assistant/questions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete the key of the signed-in account and turn its assistant off
+ *
+ * Requires the configured browser origin. Repeating the request has no further effect.
+ */
+export const deleteAssistantSettings = <ThrowOnError extends boolean = false>(options?: Options<DeleteAssistantSettingsData, ThrowOnError>): RequestResult<DeleteAssistantSettingsResponses, DeleteAssistantSettingsErrors, ThrowOnError> => (options?.client ?? client).delete<DeleteAssistantSettingsResponses, DeleteAssistantSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/assistant/settings',
+    ...options
+});
+
+/**
+ * Show which AI service the signed-in account uses
+ *
+ * The key is never returned. Nobody can see the settings of another account, not even an administrator.
+ */
+export const getAssistantSettings = <ThrowOnError extends boolean = false>(options?: Options<GetAssistantSettingsData, ThrowOnError>): RequestResult<GetAssistantSettingsResponses, GetAssistantSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetAssistantSettingsResponses, GetAssistantSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/assistant/settings',
+    ...options
+});
+
+/**
+ * Choose the AI service of the signed-in account, with its model, key and daily limit
+ *
+ * Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+ * From then on the questions of the account and the data read to answer them go to that service, at the expense of the key's owner.
+ * The key is stored encrypted. Without a key the stored one is kept, which fails with 409 and assistant_key_required
+ * when there is none or it belongs to another service. The key is not tried. A 503 has the code
+ * assistant_encryption_missing when the server has no encryption key.
+ *
+ */
+export const saveAssistantSettings = <ThrowOnError extends boolean = false>(options: Options<SaveAssistantSettingsData, ThrowOnError>): RequestResult<SaveAssistantSettingsResponses, SaveAssistantSettingsErrors, ThrowOnError> => (options.client ?? client).put<SaveAssistantSettingsResponses, SaveAssistantSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/assistant/settings',
     ...options,
     headers: {
         'Content-Type': 'application/json',
