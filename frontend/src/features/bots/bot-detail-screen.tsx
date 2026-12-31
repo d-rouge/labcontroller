@@ -59,6 +59,7 @@ function BotDetail({ bot: { id, settings, updatedAt } }: { bot: Bot }) {
           ["Leva", `${formatNumber(risk.leverage)}×`],
         ]} />
       </div>
+      <Link to="/journal" search={{ botId: id }} className="mt-10 inline-block underline underline-offset-4">Note del journal su questo bot</Link>
     </>
   )
 }

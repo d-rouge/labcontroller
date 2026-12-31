@@ -7,6 +7,7 @@ import { FormField } from "@/components/form-field"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
+import { useSessionActivity } from "@/features/auth/use-session-activity"
 import { botFormSchema, botFormValues, botSettings, newBotValues, timeframes, type BotFormValues } from "./bot-form-model"
 import { botQuery, saveBot } from "./queries"
 
@@ -69,6 +70,7 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
   onReload?: () => void
 }) {
   const client = useQueryClient()
+  const extendSession = useSessionActivity()
   const element = useRef<HTMLFormElement>(null)
   const request = useRef<AbortController>(null)
   useEffect(() => () => request.current?.abort(), [])
@@ -100,7 +102,7 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
   }
 
   return (
-    <form ref={element} noValidate aria-busy={save.isPending} className="mt-8 space-y-10"
+    <form ref={element} noValidate aria-busy={save.isPending} className="mt-8 space-y-10" onInput={extendSession}
       onSubmit={(event) => { event.preventDefault(); void submit() }}>
       {groups.map((group) => (
         <fieldset key={group.title} disabled={save.isPending} className="min-w-0 border-t border-border pt-6">

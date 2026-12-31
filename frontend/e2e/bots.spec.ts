@@ -47,6 +47,10 @@ test("creates a bot by keyboard and changes its risk limits", async ({ page }) =
   await field(page, "Rischio per operazione").fill("0,75")
   await page.getByRole("button", { name: "Salva modifiche" }).click()
   await expect(page.getByText("0,75%")).toBeVisible()
+  const botId = new URL(page.url()).pathname.split("/").pop()
+  await page.getByRole("link", { name: "Note del journal su questo bot" }).click()
+  await expect(page).toHaveURL(new RegExp(`/journal\\?botId=${botId}$`))
+  await expect(title(page, "Journal")).toBeVisible()
 })
 
 test("keeps unsaved changes across a session check and refuses to overwrite a newer version", async ({ page, context }) => {
