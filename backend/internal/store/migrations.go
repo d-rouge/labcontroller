@@ -30,6 +30,11 @@ CREATE TABLE lab_bots (
 	updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX lab_bots_owner ON lab_bots (owner_id, created_at, id)`,
+
+	// Bots saved before this version get cautious limits. The default is then dropped, so new bots must state theirs.
+	`ALTER TABLE lab_bots ADD COLUMN risk jsonb NOT NULL
+	DEFAULT '{"riskPerTrade":0.005,"maxDailyLoss":0.02,"maxDrawdown":0.05,"maxDailyTrades":4,"leverage":1}';
+ALTER TABLE lab_bots ALTER COLUMN risk DROP DEFAULT`,
 }
 
 // Migrate applies the pending versions atomically. Call with a dedicated migration role.

@@ -74,12 +74,26 @@ export const zEmaAtrStrategy = z.object({
     takeProfitR: z.number().gte(0.01).lte(100).optional()
 });
 
+/**
+ * Limits the bot applies while it trades. Fractions are numbers, for example 0.005 for 0.5%.
+ * The risk per trade must not exceed the maximum daily loss, otherwise the request fails with the code invalid_risk.
+ *
+ */
+export const zBotRisk = z.object({
+    riskPerTrade: z.number().gte(0.0001).lte(0.05),
+    maxDailyLoss: z.number().gte(0.0001).lte(0.2),
+    maxDrawdown: z.number().gte(0.0001).lte(0.5),
+    maxDailyTrades: z.int().gte(1).lte(100),
+    leverage: z.int().gte(1).lte(10)
+});
+
 export const zBotSettings = z.object({
     name: z.string().min(1).max(64).regex(/^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$/),
     mode: zBotMode,
     market: z.string().regex(/^[A-Za-z0-9]{1,20}$/),
     capitalUsd: z.string().regex(/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/),
-    strategy: zEmaAtrStrategy
+    strategy: zEmaAtrStrategy,
+    risk: zBotRisk
 });
 
 export const zBotUpdate = z.object({

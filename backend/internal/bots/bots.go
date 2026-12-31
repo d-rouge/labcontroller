@@ -9,6 +9,9 @@ import (
 // ErrInvalidStrategy reports strategy settings that the execution engine would refuse.
 var ErrInvalidStrategy = errors.New("invalid strategy settings")
 
+// ErrInvalidRisk reports risk limits that the execution engine would refuse.
+var ErrInvalidRisk = errors.New("invalid risk limits")
+
 // Bot is a saved configuration. Its ID also identifies the bot in the execution plane.
 type Bot struct {
 	ID, OwnerID          string
@@ -21,6 +24,24 @@ type Bot struct {
 type Settings struct {
 	Name, Mode, Market, CapitalUSD string
 	Strategy                       Strategy
+	Risk                           Risk
+}
+
+// Risk is stored as JSON, so its tags are a persistence format. Losses are fractions, such as 0.005 for 0.5%.
+type Risk struct {
+	RiskPerTrade   float64 `json:"riskPerTrade"`
+	MaxDailyLoss   float64 `json:"maxDailyLoss"`
+	MaxDrawdown    float64 `json:"maxDrawdown"`
+	MaxDailyTrades int     `json:"maxDailyTrades"`
+	Leverage       int     `json:"leverage"`
+}
+
+// Validate checks the rule between fields. The API contract bounds each field.
+func (r Risk) Validate() error {
+	if r.RiskPerTrade > r.MaxDailyLoss {
+		return ErrInvalidRisk
+	}
+	return nil
 }
 
 // Strategy is stored as JSON, so its tags are a persistence format.

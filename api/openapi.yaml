@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: LabController API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     All operations require a valid session and an active local account by default.
     The public operation is password sign-in.
@@ -385,10 +385,46 @@ components:
           minimum: 0.01
           maximum: 100
           description: Target as a multiple of the initial risk. Omit it to trade without a target.
+    BotRisk:
+      type: object
+      additionalProperties: false
+      required: [riskPerTrade, maxDailyLoss, maxDrawdown, maxDailyTrades, leverage]
+      description: |
+        Limits the bot applies while it trades. Fractions are numbers, for example 0.005 for 0.5%.
+        The risk per trade must not exceed the maximum daily loss, otherwise the request fails with the code invalid_risk.
+      properties:
+        riskPerTrade:
+          type: number
+          format: double
+          minimum: 0.0001
+          maximum: 0.05
+          description: Fraction of the capital at risk in one trade.
+        maxDailyLoss:
+          type: number
+          format: double
+          minimum: 0.0001
+          maximum: 0.2
+          description: Fraction of the capital lost in a UTC day after which the bot opens no more trades that day.
+        maxDrawdown:
+          type: number
+          format: double
+          minimum: 0.0001
+          maximum: 0.5
+          description: Fall from the highest balance, as a fraction, after which the bot opens no more trades.
+        maxDailyTrades:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Trades the bot may open in a UTC day.
+        leverage:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: The venue can allow less for the market. The server does not check it.
     BotSettings:
       type: object
       additionalProperties: false
-      required: [name, mode, market, capitalUsd, strategy]
+      required: [name, mode, market, capitalUsd, strategy, risk]
       properties:
         name:
           type: string
@@ -406,6 +442,7 @@ components:
           pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$'
           description: Allocated capital in US dollars as a decimal string greater than zero. Responses always carry two decimals.
         strategy: {$ref: '#/components/schemas/EmaAtrStrategy'}
+        risk: {$ref: '#/components/schemas/BotRisk'}
     BotUpdate:
       type: object
       additionalProperties: false

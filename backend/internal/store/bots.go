@@ -12,12 +12,12 @@ import (
 // ErrRevisionConflict reports an update based on an outdated bot.
 var ErrRevisionConflict = errors.New("bot changed since it was read")
 
-const botColumns = `id,owner_id,revision,name,mode,market,capital_usd::text,strategy,created_at,updated_at`
+const botColumns = `id,owner_id,revision,name,mode,market,capital_usd::text,strategy,risk,created_at,updated_at`
 
 func scanBot(row pgx.Row) (bots.Bot, error) {
 	var b bots.Bot
 	err := row.Scan(&b.ID, &b.OwnerID, &b.Revision, &b.Settings.Name, &b.Settings.Mode, &b.Settings.Market,
-		&b.Settings.CapitalUSD, &b.Settings.Strategy, &b.CreatedAt, &b.UpdatedAt)
+		&b.Settings.CapitalUSD, &b.Settings.Strategy, &b.Settings.Risk, &b.CreatedAt, &b.UpdatedAt)
 	return b, classify(err)
 }
 
@@ -28,9 +28,9 @@ func (s *Store) CreateBot(ctx context.Context, ownerID string, settings bots.Set
 	if err != nil {
 		return bots.Bot{}, fmt.Errorf("generate bot ID: %w", err)
 	}
-	return scanBot(s.pool.QueryRow(ctx, `INSERT INTO lab_bots(id,owner_id,name,mode,market,capital_usd,strategy)
-		VALUES ($1,$2,$3,$4,$5,$6::text::numeric,$7) RETURNING `+botColumns,
-		id, ownerID, settings.Name, settings.Mode, settings.Market, settings.CapitalUSD, settings.Strategy))
+	return scanBot(s.pool.QueryRow(ctx, `INSERT INTO lab_bots(id,owner_id,name,mode,market,capital_usd,strategy,risk)
+		VALUES ($1,$2,$3,$4,$5,$6::text::numeric,$7,$8) RETURNING `+botColumns,
+		id, ownerID, settings.Name, settings.Mode, settings.Market, settings.CapitalUSD, settings.Strategy, settings.Risk))
 }
 
 func (s *Store) Bot(ctx context.Context, ownerID, id string) (bots.Bot, error) {
@@ -51,9 +51,9 @@ func (s *Store) ListBots(ctx context.Context, ownerID, after string, limit int) 
 // UpdateBot replaces the settings if revision is still the stored one.
 func (s *Store) UpdateBot(ctx context.Context, ownerID, id string, revision int64, settings bots.Settings) (bots.Bot, error) {
 	b, err := scanBot(s.pool.QueryRow(ctx, `UPDATE lab_bots
-		SET name=$4, mode=$5, market=$6, capital_usd=$7::text::numeric, strategy=$8, revision=revision+1, updated_at=now()
+		SET name=$4, mode=$5, market=$6, capital_usd=$7::text::numeric, strategy=$8, risk=$9, revision=revision+1, updated_at=now()
 		WHERE id=$1 AND owner_id=$2 AND revision=$3 RETURNING `+botColumns,
-		id, ownerID, revision, settings.Name, settings.Mode, settings.Market, settings.CapitalUSD, settings.Strategy))
+		id, ownerID, revision, settings.Name, settings.Mode, settings.Market, settings.CapitalUSD, settings.Strategy, settings.Risk))
 	if !errors.Is(err, ErrNotFound) {
 		return b, err
 	}

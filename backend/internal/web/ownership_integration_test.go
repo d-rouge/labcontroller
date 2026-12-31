@@ -16,7 +16,8 @@ import (
 
 const botJSON = `{"name":"Pullback BTC","mode":"paper","market":"BTC","capitalUsd":"1000.5","strategy":{` +
 	`"kind":"emaAtrPullback","entryTimeframe":"5m","trendTimeframe":"15m","fastPeriod":20,"slowPeriod":50,` +
-	`"signalPeriod":9,"atrPeriod":14,"stopAtrMultiple":1.2,"takeProfitR":1.5}}`
+	`"signalPeriod":9,"atrPeriod":14,"stopAtrMultiple":1.2,"takeProfitR":1.5},` +
+	`"risk":{"riskPerTrade":0.005,"maxDailyLoss":0.02,"maxDrawdown":0.05,"maxDailyTrades":4,"leverage":2}}`
 
 func (h harness) send(method, target, body string, cookie *http.Cookie) *http.Response {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
@@ -59,8 +60,12 @@ func TestBotsBelongToTheirOwner(t *testing.T) {
 		bot.Settings.Strategy.TakeProfitR == nil || *bot.Settings.Strategy.TakeProfitR != 1.5 {
 		t.Fatalf("created bot: %+v", bot)
 	}
+	if want := (contract.BotRisk{RiskPerTrade: 0.005, MaxDailyLoss: 0.02, MaxDrawdown: 0.05, MaxDailyTrades: 4, Leverage: 2}); bot.Settings.Risk != want {
+		t.Fatalf("created risk: %+v", bot.Settings.Risk)
+	}
 	target := "/api/bots/" + bot.Id
-	renamed := `{"revision":1,"settings":` + strings.Replace(botJSON, "Pullback BTC", "Renamed", 1) + `}`
+	changed := strings.NewReplacer("Pullback BTC", "Renamed", `"leverage":2`, `"leverage":3`).Replace(botJSON)
+	renamed := `{"revision":1,"settings":` + changed + `}`
 
 	// Knowing the ID must not help another account, whatever its role.
 	for name, other := range map[string]*http.Cookie{"user": analyst, "admin": admin} {
@@ -80,7 +85,7 @@ func TestBotsBelongToTheirOwner(t *testing.T) {
 	if got := decode[contract.Bot](t, h.send("GET", target, "", operator), 200); got.Revision != 1 || got.Settings.Name != "Pullback BTC" {
 		t.Fatalf("bot changed by another account: %+v", got)
 	}
-	if got := decode[contract.Bot](t, h.send("PUT", target, renamed, operator), 200); got.Revision != 2 || got.Settings.Name != "Renamed" {
+	if got := decode[contract.Bot](t, h.send("PUT", target, renamed, operator), 200); got.Revision != 2 || got.Settings.Name != "Renamed" || got.Settings.Risk.Leverage != 3 {
 		t.Fatalf("updated bot: %+v", got)
 	}
 	assertProblem(t, h.send("PUT", target, renamed, operator), 409, "revision_conflict")
@@ -130,6 +135,11 @@ func TestBotValidation(t *testing.T) {
 		{`"stopAtrMultiple":1.2`, `"stopAtrMultiple":0`, "invalid_request"},
 		{`"trendTimeframe":"15m"`, `"trendTimeframe":"5m"`, "invalid_strategy"},
 		{`"slowPeriod":50`, `"slowPeriod":20`, "invalid_strategy"},
+		{`"riskPerTrade":0.005`, `"riskPerTrade":0.03`, "invalid_risk"},
+		{`"riskPerTrade":0.005`, `"riskPerTrade":0.5`, "invalid_request"},
+		{`"maxDrawdown":0.05`, `"maxDrawdown":0`, "invalid_request"},
+		{`"leverage":2`, `"leverage":1.5`, "invalid_request"},
+		{`"maxDailyTrades":4,`, ``, "invalid_request"},
 	} {
 		if !strings.Contains(botJSON, test.old) {
 			t.Fatalf("fixture lacks %s", test.old)

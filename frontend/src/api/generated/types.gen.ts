@@ -92,6 +92,34 @@ export type EmaAtrStrategy = {
     takeProfitR?: number;
 };
 
+/**
+ * Limits the bot applies while it trades. Fractions are numbers, for example 0.005 for 0.5%.
+ * The risk per trade must not exceed the maximum daily loss, otherwise the request fails with the code invalid_risk.
+ *
+ */
+export type BotRisk = {
+    /**
+     * Fraction of the capital at risk in one trade.
+     */
+    riskPerTrade: number;
+    /**
+     * Fraction of the capital lost in a UTC day after which the bot opens no more trades that day.
+     */
+    maxDailyLoss: number;
+    /**
+     * Fall from the highest balance, as a fraction, after which the bot opens no more trades.
+     */
+    maxDrawdown: number;
+    /**
+     * Trades the bot may open in a UTC day.
+     */
+    maxDailyTrades: number;
+    /**
+     * The venue can allow less for the market. The server does not check it.
+     */
+    leverage: number;
+};
+
 export type BotSettings = {
     /**
      * Label chosen by the owner, without control characters or surrounding spaces. It does not have to be unique.
@@ -107,6 +135,7 @@ export type BotSettings = {
      */
     capitalUsd: string;
     strategy: EmaAtrStrategy;
+    risk: BotRisk;
 };
 
 export type BotUpdate = {

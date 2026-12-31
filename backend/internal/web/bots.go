@@ -76,13 +76,20 @@ func botSettings(in contract.BotSettings) (bots.Settings, error) {
 	if err := strategy.Validate(); err != nil {
 		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_strategy"}
 	}
+	risk := bots.Risk{
+		RiskPerTrade: in.Risk.RiskPerTrade, MaxDailyLoss: in.Risk.MaxDailyLoss, MaxDrawdown: in.Risk.MaxDrawdown,
+		MaxDailyTrades: in.Risk.MaxDailyTrades, Leverage: in.Risk.Leverage,
+	}
+	if err := risk.Validate(); err != nil {
+		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_risk"}
+	}
 	return bots.Settings{
-		Name: in.Name, Mode: string(in.Mode), Market: in.Market, CapitalUSD: in.CapitalUsd, Strategy: strategy,
+		Name: in.Name, Mode: string(in.Mode), Market: in.Market, CapitalUSD: in.CapitalUsd, Strategy: strategy, Risk: risk,
 	}, nil
 }
 
 func botResponse(b bots.Bot) contract.Bot {
-	strategy := b.Settings.Strategy
+	strategy, risk := b.Settings.Strategy, b.Settings.Risk
 	return contract.Bot{
 		Id: b.ID, Revision: b.Revision, CreatedAt: b.CreatedAt.UTC(), UpdatedAt: b.UpdatedAt.UTC(),
 		Settings: contract.BotSettings{
@@ -94,6 +101,10 @@ func botResponse(b bots.Bot) contract.Bot {
 				FastPeriod: strategy.FastPeriod, SlowPeriod: strategy.SlowPeriod,
 				SignalPeriod: strategy.SignalPeriod, AtrPeriod: strategy.ATRPeriod,
 				StopAtrMultiple: strategy.StopATRMultiple, TakeProfitR: strategy.TakeProfitR,
+			},
+			Risk: contract.BotRisk{
+				RiskPerTrade: risk.RiskPerTrade, MaxDailyLoss: risk.MaxDailyLoss, MaxDrawdown: risk.MaxDrawdown,
+				MaxDailyTrades: risk.MaxDailyTrades, Leverage: risk.Leverage,
 			},
 		},
 	}

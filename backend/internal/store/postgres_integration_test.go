@@ -263,3 +263,28 @@ func TestSuspensionRevokesConcurrentLogin(t *testing.T) {
 		t.Fatalf("session survived the suspension: %v", err)
 	}
 }
+
+func TestMigrationGivesExistingBotsRiskLimits(t *testing.T) {
+	s, _ := emptySchema(t)
+	ctx := t.Context()
+	if err := s.migrate(ctx, migrations[:2]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO lab_accounts(id,username,password_version,password_salt,password_hash) VALUES ('owner','operator',1,'salt','hash');
+		INSERT INTO lab_bots(id,owner_id,name,mode,market,capital_usd,strategy) VALUES ('bot','owner','Existing','paper','BTC',1000,'{}')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	bot, err := s.Bot(ctx, "owner", "bot")
+	if err != nil || bot.Settings.Name != "Existing" || bot.Revision != 1 {
+		t.Fatalf("migrated bot: %+v %v", bot, err)
+	}
+	if r := bot.Settings.Risk; r.RiskPerTrade <= 0 || r.MaxDrawdown <= 0 || r.MaxDailyTrades < 1 || r.Leverage < 1 || r.Validate() != nil {
+		t.Fatalf("migrated risk limits: %+v", r)
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO lab_bots(id,owner_id,name,mode,market,capital_usd,strategy) VALUES ('new','owner','New','paper','BTC',1000,'{}')`); err == nil {
+		t.Fatal("a bot without risk limits was saved")
+	}
+}
