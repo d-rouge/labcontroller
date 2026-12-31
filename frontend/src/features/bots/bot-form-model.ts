@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { BotSettings, MarketList } from "@/api/generated/types.gen"
+import type { BotRisk, BotSettings, EmaAtrStrategy, MarketList } from "@/api/generated/types.gen"
 import { zBotSettings, zTimeframe } from "@/api/generated/zod.gen"
 
 export const timeframes = zTimeframe.options
@@ -28,14 +28,13 @@ export const newBotValues = {
 
 export type BotFormValues = typeof newBotValues
 
-const text = (value: number) => String(value).replace(".", ",")
+export const text = (value: number) => String(value).replace(".", ",")
 const percent = (fraction: number) => text(Math.round(fraction * 1e6) / 1e4)
 
-export function botFormValues({ name, market, capitalUsd, strategy, risk }: BotSettings): BotFormValues {
+export const capitalValue = (amount: string) => amount.replace(/\.0+$/, "").replace(".", ",")
+
+export function emaAtrValues(strategy: EmaAtrStrategy) {
   return {
-    name,
-    market,
-    capitalUsd: capitalUsd.replace(/\.00$/, "").replace(".", ","),
     entryTimeframe: strategy.entryTimeframe,
     trendTimeframe: strategy.trendTimeframe,
     fastPeriod: text(strategy.fastPeriod),
@@ -44,12 +43,21 @@ export function botFormValues({ name, market, capitalUsd, strategy, risk }: BotS
     atrPeriod: text(strategy.atrPeriod),
     stopAtrMultiple: text(strategy.stopAtrMultiple),
     takeProfitR: strategy.takeProfitR === undefined ? "" : text(strategy.takeProfitR),
+  }
+}
+
+export function riskValues(risk: BotRisk) {
+  return {
     riskPerTrade: percent(risk.riskPerTrade),
     maxDailyLoss: percent(risk.maxDailyLoss),
     maxDrawdown: percent(risk.maxDrawdown),
     maxDailyTrades: text(risk.maxDailyTrades),
     leverage: text(risk.leverage),
   }
+}
+
+export function botFormValues({ name, market, capitalUsd, strategy, risk }: Omit<BotSettings, "mode">): BotFormValues {
+  return { name, market, capitalUsd: capitalValue(capitalUsd), ...emaAtrValues(strategy), ...riskValues(risk) }
 }
 
 function numeric(pattern: RegExp, min: number, max: number, message: string) {
@@ -63,7 +71,7 @@ function numeric(pattern: RegExp, min: number, max: number, message: string) {
 
 const integer = (min: number, max: number) =>
   numeric(/^\d{1,6}$/, min, max, `Inserisci un numero intero tra ${min} e ${max}.`)
-const decimal = (min: number, max: number) =>
+export const decimal = (min: number, max: number) =>
   numeric(/^\d{1,6}([.,]\d{1,4})?$/, min, max, `Inserisci un numero tra ${text(min)} e ${text(max)}.`)
 const percentage = numeric(/^\d{1,3}([.,]\d{1,4})?$/, 0.01, 100, "Inserisci una percentuale tra 0,01 e 100.")
   .transform((value) => Math.round(value * 1e4) / 1e6)
@@ -71,12 +79,16 @@ const percentage = numeric(/^\d{1,3}([.,]\d{1,4})?$/, 0.01, 100, "Inserisci una 
 const count = numeric(/^\d{1,10}$/, 1, 2 ** 31 - 1, "Inserisci un numero intero a partire da 1.")
 
 // The ranges match the API contract, which checks them again.
-export const botFormSchema = z.object({
+
+export const marketFields = {
   name: z.string().trim().refine((value) => zBotSettings.shape.name.safeParse(value).success, "Inserisci un nome di al massimo 64 caratteri."),
   market: z.string().trim().toUpperCase().refine((value) => zBotSettings.shape.market.safeParse(value).success, "Inserisci il simbolo del mercato, per esempio BTC."),
   capitalUsd: z.string().trim().transform((value) => value.replace(",", "."))
     .refine((value) => zBotSettings.shape.capitalUsd.safeParse(value).success && Number(value) > 0,
       "Inserisci un importo maggiore di zero senza separatori delle migliaia, per esempio 1000 o 1000,50."),
+}
+
+export const emaAtrFields = {
   entryTimeframe: zTimeframe,
   trendTimeframe: zTimeframe,
   fastPeriod: integer(2, 49),
@@ -85,12 +97,20 @@ export const botFormSchema = z.object({
   atrPeriod: integer(2, 100),
   stopAtrMultiple: decimal(0.01, 100),
   takeProfitR: z.union([z.string().trim().length(0).transform(() => undefined), decimal(0.01, 100)], "Inserisci un numero tra 0,01 e 100, oppure lascia vuoto."),
+}
+
+export const riskFields = {
   riskPerTrade: percentage,
   maxDailyLoss: percentage,
   maxDrawdown: percentage,
   maxDailyTrades: count,
   leverage: count,
-}).superRefine((values, context) => {
+}
+
+type EmaAtr = z.output<z.ZodObject<typeof emaAtrFields>>
+type Risk = z.output<z.ZodObject<typeof riskFields>>
+
+export function checkEmaAtr(values: EmaAtr, context: z.RefinementCtx) {
   const entry = timeframeMinutes[values.entryTimeframe], trend = timeframeMinutes[values.trendTimeframe]
   if (trend <= entry || trend % entry !== 0) {
     context.addIssue({ code: "custom", path: ["trendTimeframe"], message: "Scegli un periodo più lungo di quello di ingresso." })
@@ -98,36 +118,48 @@ export const botFormSchema = z.object({
   if (values.slowPeriod <= values.fastPeriod) {
     context.addIssue({ code: "custom", path: ["slowPeriod"], message: "La media lenta deve avere un periodo maggiore della veloce." })
   }
+}
+
+export function checkRisk(values: Risk, context: z.RefinementCtx) {
   if (values.riskPerTrade > values.maxDailyLoss) {
     context.addIssue({ code: "custom", path: ["riskPerTrade"], message: "Non può superare la perdita massima giornaliera." })
   }
-})
+}
 
-/** Adds the rules of the venue. Without a reading there is nothing to check, and the bot is checked when it starts. */
-export function botFormSchemaFor(markets: MarketList | undefined) {
-  if (!markets) return botFormSchema
-  return botFormSchema.superRefine(({ market, leverage }, context) => {
+/** Checks the rules of the venue. Without a reading there is nothing to check here, and the controller checks again. */
+export const checkVenue = (markets: MarketList | undefined) =>
+  ({ market, leverage }: { market: string; leverage: number }, context: z.RefinementCtx) => {
+    if (!markets) return
     const venue = findMarket(markets, market)
     if (!venue) {
       context.addIssue({ code: "custom", path: ["market"], message: `Lighter non ha un mercato ${market} attivo.` })
     } else if (leverage > venue.maxLeverage) {
       context.addIssue({ code: "custom", path: ["leverage"], message: `Per ${market} Lighter consente al massimo ${venue.maxLeverage}.` })
     }
-  })
-}
+  }
+
+export const botFormSchema = z.object({ ...marketFields, ...emaAtrFields, ...riskFields }).superRefine((values, context) => {
+  checkEmaAtr(values, context)
+  checkRisk(values, context)
+})
+
+export const botFormSchemaFor = (markets: MarketList | undefined) => botFormSchema.superRefine(checkVenue(markets))
 
 export function findMarket(markets: MarketList | undefined, market: string) {
   const symbol = market.trim().toUpperCase()
   return markets?.items.find((item) => item.market.toUpperCase() === symbol)
 }
 
+export function emaAtrStrategy({ takeProfitR, ...strategy }: EmaAtr): EmaAtrStrategy {
+  return { kind: "emaAtrPullback", ...strategy, ...(takeProfitR === undefined ? {} : { takeProfitR }) }
+}
+
 export function botSettings(values: BotFormValues): BotSettings {
   const {
-    name, market, capitalUsd, riskPerTrade, maxDailyLoss, maxDrawdown, maxDailyTrades, leverage, takeProfitR, ...strategy
+    name, market, capitalUsd, riskPerTrade, maxDailyLoss, maxDrawdown, maxDailyTrades, leverage, ...strategy
   } = botFormSchema.parse(values)
   return {
-    name, mode: "paper", market, capitalUsd,
-    strategy: { kind: "emaAtrPullback", ...strategy, ...(takeProfitR === undefined ? {} : { takeProfitR }) },
+    name, mode: "paper", market, capitalUsd, strategy: emaAtrStrategy(strategy),
     risk: { riskPerTrade, maxDailyLoss, maxDrawdown, maxDailyTrades, leverage },
   }
 }

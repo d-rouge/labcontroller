@@ -7,7 +7,7 @@ import { PageHeading } from "@/components/page-heading"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Facts } from "./facts"
-import { formatDateTime, formatPrice, formatSignedUsd, formatUsd } from "./format"
+import { formatAveragePrice, formatDateTime, formatPrice, formatSignedUsd, formatUsd } from "./format"
 import { LoadFailure, Loading } from "./load-status"
 import { botTradeQuery } from "./queries"
 import { directionLabel, kindLabel, reasonLabel } from "./trade-labels"
@@ -43,7 +43,7 @@ function Trade({ botId, trade }: { botId: string; trade: BotTrade }) {
           ["Aperta", formatDateTime(trade.openedAt)],
           ["Quantità", formatPrice(trade.quantity)],
           ["Ingresso", formatPrice(trade.entryPrice)],
-          ["Uscita media", trade.exitPrice === undefined ? "–" : formatPrice(trade.exitPrice)],
+          ["Uscita media", trade.exitPrice === undefined ? "–" : formatAveragePrice(trade.exitPrice)],
           ["Stop all’apertura", formatPrice(trade.stopPrice)],
           ["Obiettivo all’apertura", trade.targetPrice === undefined ? "Nessuno" : formatPrice(trade.targetPrice)],
         ]} />

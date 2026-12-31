@@ -3,6 +3,9 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import type { Bot } from "@/api/generated/types.gen"
 import { PageHeading } from "@/components/page-heading"
+import { botValues } from "@/features/backtests/backtest-form-model"
+import { BacktestLoadFailure } from "@/features/backtests/load-failure"
+import { backtestQuery } from "@/features/backtests/queries"
 import { BotForm } from "./bot-form"
 import { LoadFailure, Loading } from "./load-status"
 import { botQuery, botRunQuery } from "./queries"
@@ -15,14 +18,29 @@ function useShowBot() {
   return ({ id }: Bot) => void navigate({ to: "/bots/$botId", params: { botId: id }, replace: true })
 }
 
-export function NewBotScreen({ scope }: { scope: string }) {
+export function NewBotScreen({ scope, backtestId }: { scope: string; backtestId?: string }) {
   const showBot = useShowBot()
   return (
     <main className={page}>
       <Link to="/bots" className={back}>Tutti i bot</Link>
       <PageHeading title="Nuovo bot" />
-      <BotForm scope={scope} onSaved={showBot} />
+      {backtestId ? <BotFromBacktest scope={scope} backtestId={backtestId} onSaved={showBot} /> : <BotForm scope={scope} onSaved={showBot} />}
     </main>
+  )
+}
+
+function BotFromBacktest({ scope, backtestId, onSaved }: { scope: string; backtestId: string; onSaved: (bot: Bot) => void }) {
+  const { data, error, refetch } = useQuery(backtestQuery(scope, backtestId))
+  if (!data) return <div className="mt-8">{error ? <BacktestLoadFailure error={error} retry={() => void refetch()} /> : <Loading />}</div>
+  const values = botValues(data.settings)
+  return (
+    <>
+      <p className="mt-3 max-w-2xl text-muted-foreground">
+        {values ? `I valori vengono dal backtest “${data.settings.name}”. Puoi cambiarli prima di creare il bot.`
+          : "La strategia di questo backtest non può diventare un bot. Qui trovi i valori iniziali di un bot EMA/ATR."}
+      </p>
+      <BotForm key={backtestId} scope={scope} initial={values} onSaved={onSaved} />
+    </>
   )
 }
 

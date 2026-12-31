@@ -14,6 +14,8 @@ type Props = {
   end?: number
   /** Reference value, such as zero or the starting capital. The area reaches it and the scale always shows it. */
   baseline?: number
+  /** Values that the scale must also cover, so that several charts can share one. */
+  range?: [low: number, high: number]
   /** Holds each value until the next point. The line then starts from the baseline. */
   step?: boolean
 }
@@ -44,7 +46,7 @@ function useWidth() {
 }
 
 /** A line over time for one series. The page that uses it also lists the values in a table. */
-export function TimeChart({ label, points, formatValue, formatTime, start, end, baseline = 0, step = false }: Props) {
+export function TimeChart({ label, points, formatValue, formatTime, start, end, baseline = 0, range = [baseline, baseline], step = false }: Props) {
   const [ref, width] = useWidth()
   const [selected, setSelected] = useState<number>()
   const [visible, setVisible] = useState(false)
@@ -56,7 +58,7 @@ export function TimeChart({ label, points, formatValue, formatTime, start, end, 
   const from = start ?? points[0]?.time ?? 0
   const to = Math.max(end ?? points[last]?.time ?? 0, from + 1)
   const values = points.map(({ value }) => value)
-  const ticks = scaleTicks(Math.min(baseline, ...values), Math.max(baseline, ...values))
+  const ticks = scaleTicks(Math.min(baseline, ...range, ...values), Math.max(baseline, ...range, ...values))
   const low = ticks[0] ?? 0
   const high = ticks[ticks.length - 1] ?? 1
   const left = Math.max(...ticks.map((tick) => formatValue(tick).length)) * 7 + 12

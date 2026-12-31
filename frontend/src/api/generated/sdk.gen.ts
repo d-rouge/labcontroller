@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AskAssistantData, AskAssistantErrors, AskAssistantResponses, CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetAnalysisData, GetAnalysisErrors, GetAnalysisResponses, GetAssistantData, GetAssistantErrors, GetAssistantResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
+import type { AskAssistantData, AskAssistantErrors, AskAssistantResponses, CancelBacktestData, CancelBacktestErrors, CancelBacktestResponses, CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBacktestData, CreateBacktestErrors, CreateBacktestResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetAnalysisData, GetAnalysisErrors, GetAnalysisResponses, GetAssistantData, GetAssistantErrors, GetAssistantResponses, GetBacktestData, GetBacktestErrors, GetBacktestReportData, GetBacktestReportErrors, GetBacktestReportResponses, GetBacktestResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBacktestsData, ListBacktestsErrors, ListBacktestsResponses, ListBacktestTradesData, ListBacktestTradesErrors, ListBacktestTradesResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -335,6 +335,102 @@ export const getAnalysis = <ThrowOnError extends boolean = false>(options: Optio
             type: 'apiKey'
         }],
     url: '/api/analysis',
+    ...options
+});
+
+/**
+ * List the backtests of the signed-in account
+ *
+ * Newest first. Returns only backtests of the caller, whatever their role.
+ */
+export const listBacktests = <ThrowOnError extends boolean = false>(options?: Options<ListBacktestsData, ThrowOnError>): RequestResult<ListBacktestsResponses, ListBacktestsErrors, ThrowOnError> => (options?.client ?? client).get<ListBacktestsResponses, ListBacktestsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/backtests',
+    ...options
+});
+
+/**
+ * Add a backtest to the queue
+ *
+ * Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+ * The server assigns the ID and the owner. The bot controller runs the queue, one or two backtests at a time.
+ * Not idempotent: repeating the request adds another backtest, so clients must not retry it automatically.
+ * Fails with 409 and the code backtest_queue_full when the account has too many unfinished backtests.
+ *
+ */
+export const createBacktest = <ThrowOnError extends boolean = false>(options: Options<CreateBacktestData, ThrowOnError>): RequestResult<CreateBacktestResponses, CreateBacktestErrors, ThrowOnError> => (options.client ?? client).post<CreateBacktestResponses, CreateBacktestErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/backtests',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read a backtest of the signed-in account with its progress and summary
+ */
+export const getBacktest = <ThrowOnError extends boolean = false>(options: Options<GetBacktestData, ThrowOnError>): RequestResult<GetBacktestResponses, GetBacktestErrors, ThrowOnError> => (options.client ?? client).get<GetBacktestResponses, GetBacktestErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/backtests/{backtestId}',
+    ...options
+});
+
+/**
+ * Stop a backtest and discard its partial results
+ *
+ * Requires the configured browser origin. Fails with 409 and the code backtest_finished when it already ended.
+ */
+export const cancelBacktest = <ThrowOnError extends boolean = false>(options: Options<CancelBacktestData, ThrowOnError>): RequestResult<CancelBacktestResponses, CancelBacktestErrors, ThrowOnError> => (options.client ?? client).post<CancelBacktestResponses, CancelBacktestErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/backtests/{backtestId}/cancel',
+    ...options
+});
+
+/**
+ * Read the equity curve and the assumptions of a completed backtest
+ *
+ * Fails with 409 and the code backtest_not_completed in any other state.
+ */
+export const getBacktestReport = <ThrowOnError extends boolean = false>(options: Options<GetBacktestReportData, ThrowOnError>): RequestResult<GetBacktestReportResponses, GetBacktestReportErrors, ThrowOnError> => (options.client ?? client).get<GetBacktestReportResponses, GetBacktestReportErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/backtests/{backtestId}/report',
+    ...options
+});
+
+/**
+ * List the simulated trades of a completed backtest
+ *
+ * Newest first. Fails with 409 and the code backtest_not_completed in any other state.
+ */
+export const listBacktestTrades = <ThrowOnError extends boolean = false>(options: Options<ListBacktestTradesData, ThrowOnError>): RequestResult<ListBacktestTradesResponses, ListBacktestTradesErrors, ThrowOnError> => (options.client ?? client).get<ListBacktestTradesResponses, ListBacktestTradesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/backtests/{backtestId}/trades',
     ...options
 });
 

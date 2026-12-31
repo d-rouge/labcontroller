@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import type { BotResults, BotTrade } from "@/api/generated/types.gen"
+import type { BotResults } from "@/api/generated/types.gen"
 import { HTTPError } from "@/api/http"
-import { cn } from "@/lib/utils"
 import { Facts } from "./facts"
 import { formatDateTime, formatNumber, formatPercent, formatPrice, formatSignedUsd, formatUsd } from "./format"
 import { LoadFailure, Loading } from "./load-status"
 import { botResultsQuery, botRunQuery, botTradesQuery } from "./queries"
-import { directionLabel, reasonLabel } from "./trade-labels"
+import { directionLabel } from "./trade-labels"
+import { TradeTable } from "./trade-table"
 
 export function ResultsPanel({ scope, botId, before }: { scope: string; botId: string; before?: number }) {
   const { data: run } = useQuery(botRunQuery(scope, botId))
@@ -84,7 +84,7 @@ function Trades({ scope, botId, before }: { scope: string; botId: string; before
     <section aria-labelledby="trades" className="mt-10">
       <h3 id="trades" className="font-semibold">Operazioni</h3>
       <div className="mt-3">
-        {data ? <TradeTable botId={botId} trades={data.items} /> : error ? <ResultsFailure error={error} retry={() => void refetch()} /> : <Loading />}
+        {data ? <TradeTable trades={data.items} botId={botId} /> : error ? <ResultsFailure error={error} retry={() => void refetch()} /> : <Loading />}
       </div>
       {(before !== undefined || data?.next !== undefined) && (
         <nav aria-label="Pagine delle operazioni" className="mt-4 flex gap-6 text-sm">
@@ -93,40 +93,5 @@ function Trades({ scope, botId, before }: { scope: string; botId: string; before
         </nav>
       )}
     </section>
-  )
-}
-
-function TradeTable({ botId, trades }: { botId: string; trades: BotTrade[] }) {
-  if (trades.length === 0) return <p className="text-sm text-muted-foreground">Nessuna operazione.</p>
-  const wide = "hidden sm:table-cell"
-  return (
-    <table className="w-full text-sm tabular-nums">
-      <thead>
-        <tr className="border-y border-border text-left text-muted-foreground [&>th]:py-2.5 [&>th]:pr-4 [&>th]:font-normal">
-          <th scope="col">Apertura</th>
-          <th scope="col">Direzione</th>
-          <th scope="col" className={wide}>Ingresso</th>
-          <th scope="col" className={wide}>Uscita</th>
-          <th scope="col" className={wide}>Chiusa per</th>
-          <th scope="col" className="!pr-0 text-right">Risultato</th>
-        </tr>
-      </thead>
-      <tbody>
-        {trades.map((trade) => (
-          <tr key={trade.tradeId} className="border-b border-border [&>td]:py-2.5 [&>td]:pr-4">
-            <td>
-              <Link to="/bots/$botId/trades/$tradeId" params={{ botId, tradeId: trade.tradeId }} className="underline underline-offset-4">
-                {formatDateTime(trade.openedAt)}
-              </Link>
-            </td>
-            <td>{trade.direction === "long" ? "Long" : "Short"}</td>
-            <td className={wide}>{formatPrice(trade.entryPrice)}</td>
-            <td className={wide}>{trade.exitPrice === undefined ? "–" : formatPrice(trade.exitPrice)}</td>
-            <td className={wide}>{trade.closedAt === undefined ? "Ancora aperta" : trade.exitReason && reasonLabel(trade.exitReason)}</td>
-            <td className={cn("!pr-0 text-right font-medium", Number(trade.pnlUsd) < 0 && "text-destructive")}>{formatSignedUsd(trade.pnlUsd)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   )
 }

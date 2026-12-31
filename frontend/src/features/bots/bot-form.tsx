@@ -3,17 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useMemo, useRef } from "react"
 import type { Bot } from "@/api/generated/types.gen"
 import { HTTPError, NetworkError } from "@/api/http"
-import { FormField } from "@/components/form-field"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
 import { useSessionActivity } from "@/features/auth/use-session-activity"
-import { botFormSchemaFor, botFormValues, findMarket, botSettings, newBotValues, timeframes, type BotFormValues } from "./bot-form-model"
+import { botFormSchemaFor, botFormValues, botSettings, newBotValues, type BotFormValues } from "./bot-form-model"
 import { botQuery, marketsQuery, saveBot } from "./queries"
+import { emaAtrGroup, FieldSet, leverageHint, riskGroup, SettingField, type FieldGroup } from "./settings-fields"
 
-type Field = { name: keyof BotFormValues; label: string; hint?: string; kind?: "text" | "timeframe" }
-
-const groups: { title: string; hint: string; fields: Field[] }[] = [
+const groups: FieldGroup<keyof BotFormValues>[] = [
   {
     title: "Bot e mercato",
     hint: "Il bot lavora in modalità paper: simula le operazioni sui prezzi reali, senza usare denaro.",
@@ -23,31 +19,8 @@ const groups: { title: string; hint: string; fields: Field[] }[] = [
       { name: "capitalUsd", label: "Capitale simulato (USD)" },
     ],
   },
-  {
-    title: "Strategia EMA/ATR",
-    hint: "Segue il trend sul periodo più lungo ed entra sui ritracciamenti del periodo più breve.",
-    fields: [
-      { name: "entryTimeframe", label: "Periodo di ingresso", kind: "timeframe" },
-      { name: "trendTimeframe", label: "Periodo del trend", kind: "timeframe" },
-      { name: "fastPeriod", label: "Media veloce (candele)" },
-      { name: "slowPeriod", label: "Media lenta (candele)" },
-      { name: "signalPeriod", label: "Media del segnale (candele)" },
-      { name: "atrPeriod", label: "ATR (candele)" },
-      { name: "stopAtrMultiple", label: "Stop (multiplo dell’ATR)" },
-      { name: "takeProfitR", label: "Obiettivo (multiplo del rischio)", hint: "Lascia vuoto per non averne uno" },
-    ],
-  },
-  {
-    title: "Limiti di rischio",
-    hint: "Le percentuali si riferiscono al capitale. Il giorno segue l’ora UTC.",
-    fields: [
-      { name: "riskPerTrade", label: "Rischio per operazione (%)" },
-      { name: "maxDailyLoss", label: "Perdita massima giornaliera (%)" },
-      { name: "maxDrawdown", label: "Drawdown massimo (%)", hint: "Calo dal saldo più alto" },
-      { name: "maxDailyTrades", label: "Operazioni al giorno" },
-      { name: "leverage", label: "Leva" },
-    ],
-  },
+  emaAtrGroup,
+  riskGroup,
 ]
 
 function saveError(error: unknown, creating: boolean) {
@@ -63,9 +36,11 @@ function saveError(error: unknown, creating: boolean) {
   return "Salvataggio non riuscito. Riprova tra poco."
 }
 
-export function BotForm({ scope, bot, onSaved, onReload }: {
+export function BotForm({ scope, bot, initial = newBotValues, onSaved, onReload }: {
   scope: string
   bot?: Bot
+  /** Starting values of a new bot. */
+  initial?: BotFormValues
   onSaved: (bot: Bot) => void
   onReload?: () => void
 }) {
@@ -92,16 +67,12 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
     },
   })
   const form = useForm({
-    defaultValues: bot ? botFormValues(bot.settings) : newBotValues,
+    defaultValues: bot ? botFormValues(bot.settings) : initial,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: schema },
     onSubmit: ({ value }) => save.mutate(value),
   })
   const market = useStore(form.store, (state) => state.values.market)
-  const venue = findMarket(markets, market)
-  const leverageHint = venue ? `Al massimo ${venue.maxLeverage} per ${venue.market} su Lighter`
-    : marketsError ? "Il massimo di Lighter non è disponibile ora. Sarà controllato all’avvio"
-    : "Il massimo dipende dal mercato"
   const conflict = save.error instanceof HTTPError && save.error.status === 409
 
   async function submit() {
@@ -113,35 +84,17 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
   return (
     <form ref={element} noValidate aria-busy={save.isPending} className="mt-8 space-y-10" onInput={extendSession}
       onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      {groups.map((group) => (
-        <fieldset key={group.title} disabled={save.isPending} className="min-w-0 border-t border-border pt-6">
-          <legend className="float-left text-lg font-semibold">{group.title}</legend>
-          <p className="clear-both pt-1 text-sm text-muted-foreground">{group.hint}</p>
-          <div className="mt-5 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {group.fields.map(({ name, label, hint, kind }) => (
-              <form.Field key={name} name={name}>
-                {(field) => {
-                  const shared = {
-                    name, value: field.state.value, onBlur: field.handleBlur, required: name !== "takeProfitR",
-                    onChange: (event: { target: { value: string } }) => field.handleChange(event.target.value),
-                  }
-                  return (
-                    <FormField label={label} hint={name === "leverage" ? leverageHint : hint} error={field.state.meta.errors[0]?.message}>
-                      {(control) => kind === "timeframe" ? (
-                        <NativeSelect {...control} {...shared} className="bg-card">
-                          {timeframes.map((timeframe) => <option key={timeframe}>{timeframe}</option>)}
-                        </NativeSelect>
-                      ) : (
-                        <Input {...control} {...shared} type="text" inputMode={kind === "text" ? undefined : "decimal"}
-                          autoComplete="off" list={name === "market" ? marketList : undefined} spellCheck={false} className="h-11 bg-card px-3" />
-                      )}
-                    </FormField>
-                  )
-                }}
-              </form.Field>
-            ))}
-          </div>
-        </fieldset>
+      {groups.map(({ title, hint, fields }) => (
+        <FieldSet key={title} title={title} hint={hint} disabled={save.isPending}>
+          {fields.map((spec) => (
+            <form.Field key={spec.name} name={spec.name}>
+              {(field) => (
+                <SettingField field={field} list={spec.name === "market" ? marketList : undefined}
+                  spec={spec.name === "leverage" ? { ...spec, hint: leverageHint(markets, marketsError !== null, market) } : spec} />
+              )}
+            </form.Field>
+          ))}
+        </FieldSet>
       ))}
       <datalist id={marketList}>{markets?.items.map((item) => <option key={item.market} value={item.market} />)}</datalist>
       {conflict ? (
