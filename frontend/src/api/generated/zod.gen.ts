@@ -97,13 +97,13 @@ export const zBotSettings = z.object({
 });
 
 export const zBotUpdate = z.object({
-    revision: z.coerce.bigint().gte(BigInt(1)).max(BigInt('9223372036854775807'), { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
+    revision: z.int().gte(1),
     settings: zBotSettings
 });
 
 export const zBot = z.object({
     id: zResourceId,
-    revision: z.coerce.bigint().gte(BigInt(1)).max(BigInt('9223372036854775807'), { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }),
+    revision: z.int().gte(1),
     settings: zBotSettings,
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime()

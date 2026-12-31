@@ -53,7 +53,7 @@ func (s *api) UpdateBot(ctx context.Context, req contract.UpdateBotRequestObject
 	if err != nil {
 		return nil, err
 	}
-	bot, err := s.store.UpdateBot(ctx, currentSession(ctx).AccountID, req.BotId, req.Body.Revision, settings)
+	bot, err := s.store.UpdateBot(ctx, currentSession(ctx).AccountID, req.BotId, int64(req.Body.Revision), settings)
 	if err != nil {
 		return nil, s.storeError(ctx, err, "UpdateBot", req.BotId, botNotFound)
 	}
@@ -91,7 +91,7 @@ func botSettings(in contract.BotSettings) (bots.Settings, error) {
 func botResponse(b bots.Bot) contract.Bot {
 	strategy, risk := b.Settings.Strategy, b.Settings.Risk
 	return contract.Bot{
-		Id: b.ID, Revision: b.Revision, CreatedAt: b.CreatedAt.UTC(), UpdatedAt: b.UpdatedAt.UTC(),
+		Id: b.ID, Revision: int(b.Revision), CreatedAt: b.CreatedAt.UTC(), UpdatedAt: b.UpdatedAt.UTC(),
 		Settings: contract.BotSettings{
 			Name: b.Settings.Name, Mode: contract.BotMode(b.Settings.Mode), Market: b.Settings.Market,
 			CapitalUsd: b.Settings.CapitalUSD,

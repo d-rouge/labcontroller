@@ -19,9 +19,12 @@ export function ProtectedLayout({ scope }: { scope: string }) {
   const logoutRequest = useRef<AbortController>(null)
   const [signingOut, setSigningOut] = useState(false)
   const [logoutError, setLogoutError] = useState<unknown>(null)
+  const focused = useRef<Element>(null)
 
   const recheck = useCallback(() => {
     if (!logoutRequest.current) {
+      // Hiding the view drops the focus. It returns to this element after the check.
+      if (document.activeElement?.closest("[data-private]")) focused.current = document.activeElement
       void refetch({ cancelRefetch: false })
     }
   }, [refetch])
@@ -66,6 +69,13 @@ export function ProtectedLayout({ scope }: { scope: string }) {
   useLayoutEffect(() => {
     if (viewReady) delete document.documentElement.dataset.sessionFrozen
   }, [query.dataUpdatedAt, viewReady])
+
+  useLayoutEffect(() => {
+    if (!viewReady) return
+    const element = focused.current
+    focused.current = null
+    if (element instanceof HTMLElement && document.activeElement === document.body) element.focus({ preventScroll: true })
+  }, [viewReady])
 
   useEffect(() => {
     if (!expired && !changed) return
@@ -112,26 +122,34 @@ export function ProtectedLayout({ scope }: { scope: string }) {
   }
 
   if (signingOut) return <SessionLoading message="Disconnessione…" />
-  if (expired || changed || query.isPending || query.isFetching) return <SessionLoading />
-  if (query.isError) return <SessionError error={query.error} retry={recheck} />
+  if (expired || changed || query.isPending) return <SessionLoading />
+  // During a check or a service failure the view stays mounted but hidden, so open forms keep their content.
+  const hidden = query.isFetching || query.isError
   return (
-    <div data-private>
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto flex min-h-17 max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-1 px-6 py-3 md:px-10">
-          <Brand />
-          <MainNav />
-          <Button type="button" variant="outline" className="h-10 px-3" onClick={() => void logout()}>
-            <LogOut aria-hidden="true" />
-            Esci
-          </Button>
+    <>
+      {hidden && (
+        <div className="fixed inset-0 z-50 overflow-auto bg-background">
+          {query.isFetching ? <SessionLoading /> : <SessionError error={query.error} retry={recheck} />}
         </div>
-      </header>
-      {logoutError !== null && (
-        <p role="alert" className="mx-auto mt-5 max-w-6xl px-6 text-sm text-destructive md:px-10">
-          Impossibile completare la disconnessione. Riprova.
-        </p>
       )}
-      <Outlet key={scope} />
-    </div>
+      <div data-private className={hidden ? "invisible" : undefined}>
+        <header className="border-b border-border bg-card">
+          <div className="mx-auto flex min-h-17 max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-1 px-6 py-3 md:px-10">
+            <Brand />
+            <MainNav />
+            <Button type="button" variant="outline" className="h-10 px-3" onClick={() => void logout()}>
+              <LogOut aria-hidden="true" />
+              Esci
+            </Button>
+          </div>
+        </header>
+        {logoutError !== null && (
+          <p role="alert" className="mx-auto mt-5 max-w-6xl px-6 text-sm text-destructive md:px-10">
+            Impossibile completare la disconnessione. Riprova.
+          </p>
+        )}
+        <Outlet key={scope} />
+      </div>
+    </>
   )
 }

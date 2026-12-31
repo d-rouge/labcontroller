@@ -448,7 +448,7 @@ components:
       additionalProperties: false
       required: [revision, settings]
       properties:
-        revision: {type: integer, format: int64, minimum: 1, description: The revision the change is based on.}
+        revision: {type: integer, minimum: 1, description: The revision the change is based on.}
         settings: {$ref: '#/components/schemas/BotSettings'}
     Bot:
       type: object
@@ -456,7 +456,7 @@ components:
       required: [id, revision, settings, createdAt, updatedAt]
       properties:
         id: {$ref: '#/components/schemas/ResourceId'}
-        revision: {type: integer, format: int64, minimum: 1}
+        revision: {type: integer, minimum: 1}
         settings: {$ref: '#/components/schemas/BotSettings'}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
