@@ -1,62 +1,26 @@
 import { useStore, revalidateLogic, useForm } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
-import type { Bot, BotMode } from "@/api/generated/types.gen"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
+import type { Bot, BotMode, ExchangeAccountList } from "@/api/generated/types.gen"
 import { zBotMode } from "@/api/generated/zod.gen"
 import { HTTPError, NetworkError } from "@/api/http"
 import { FormField } from "@/components/form-field"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { useSessionActivity } from "@/features/auth/use-session-activity"
 import { findAccount } from "@/features/exchange/model"
 import { exchangeAccountsQuery } from "@/features/exchange/queries"
 import { modes } from "@/features/portfolio/modes"
-import { botFormSchemaFor, botFormValues, findMarket, botSettings, newBotValues, timeframes, type BotFormValues } from "./bot-form-model"
+import { botFormSchemaFor, botFormValues, botSettings, newBotValues, type BotFormValues } from "./bot-form-model"
 import { botQuery, marketsQuery, saveBot } from "./queries"
+import { emaAtrGroup, FieldSet, leverageHint, riskGroup, SettingField, type FieldSpec } from "./settings-fields"
 
-type Field = { name: keyof BotFormValues; label: string; hint?: string; kind?: "text" | "timeframe" | "mode" | "account" | "key" }
+type Spec = FieldSpec<keyof BotFormValues>
 
-const groups: { title: string; hint: string; fields: Field[] }[] = [
-  {
-    title: "Bot e mercato",
-    hint: "In paper il bot simula le operazioni sui prezzi reali. In testnet invia ordini a un exchange di prova, con denaro di prova.",
-    fields: [
-      { name: "name", label: "Nome", kind: "text" },
-      { name: "mode", label: "Modalità", kind: "mode" },
-      { name: "accountId", label: "Conto", kind: "account" },
-      { name: "keyId", label: "Chiave", hint: "Una diversa per ogni bot", kind: "key" },
-      { name: "market", label: "Mercato", hint: "Per esempio BTC", kind: "text" },
-      { name: "capitalUsd", label: "Capitale simulato (USD)" },
-    ],
-  },
-  {
-    title: "Strategia EMA/ATR",
-    hint: "Segue il trend sul periodo più lungo ed entra sui ritracciamenti del periodo più breve.",
-    fields: [
-      { name: "entryTimeframe", label: "Periodo di ingresso", kind: "timeframe" },
-      { name: "trendTimeframe", label: "Periodo del trend", kind: "timeframe" },
-      { name: "fastPeriod", label: "Media veloce (candele)" },
-      { name: "slowPeriod", label: "Media lenta (candele)" },
-      { name: "signalPeriod", label: "Media del segnale (candele)" },
-      { name: "atrPeriod", label: "ATR (candele)" },
-      { name: "stopAtrMultiple", label: "Stop (multiplo dell’ATR)" },
-      { name: "takeProfitR", label: "Obiettivo (multiplo del rischio)", hint: "Lascia vuoto per non averne uno" },
-    ],
-  },
-  {
-    title: "Limiti di rischio",
-    hint: "Le percentuali si riferiscono al capitale. Il giorno segue l’ora UTC.",
-    fields: [
-      { name: "riskPerTrade", label: "Rischio per operazione (%)" },
-      { name: "maxDailyLoss", label: "Perdita massima giornaliera (%)" },
-      { name: "maxDrawdown", label: "Drawdown massimo (%)", hint: "Calo dal saldo più alto" },
-      { name: "maxDailyTrades", label: "Operazioni al giorno" },
-      { name: "leverage", label: "Leva" },
-    ],
-  },
-]
+const nameSpec: Spec = { name: "name", label: "Nome", kind: "text" }
+const marketSpec: Spec = { name: "market", label: "Mercato", hint: "Per esempio BTC", kind: "text" }
+const link = "underline underline-offset-4"
 
 function saveError(error: unknown, creating: boolean) {
   if (error instanceof HTTPError) {
@@ -71,9 +35,19 @@ function saveError(error: unknown, creating: boolean) {
   return "Salvataggio non riuscito. Riprova tra poco."
 }
 
-export function BotForm({ scope, bot, onSaved, onReload }: {
+function accountHint(accounts: ExchangeAccountList | undefined, failed: boolean) {
+  if (failed) return "I conti non sono disponibili ora. Riprova tra poco."
+  if (accounts?.enabled === false) return "Il controller non è ancora configurato per i bot su exchange."
+  if (accounts?.items.length === 0) {
+    return <>Non hai ancora un conto. <Link to="/exchange-accounts" className={link}>Registralo nella pagina Conti</Link></>
+  }
+}
+
+export function BotForm({ scope, bot, initial = newBotValues, onSaved, onReload }: {
   scope: string
   bot?: Bot
+  /** Starting values of a new bot. */
+  initial?: BotFormValues
   onSaved: (bot: Bot) => void
   onReload?: () => void
 }) {
@@ -83,9 +57,8 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
   const request = useRef<AbortController>(null)
   useEffect(() => () => request.current?.abort(), [])
 
-  // The form does not exist yet when the queries need the mode, so the mode is kept here too.
-  const [mode, setMode] = useState<BotMode>(bot?.settings.mode ?? newBotValues.mode)
-  const { venue: venueName } = modes[mode]
+  // The queries need the mode before the form exists, so it is kept here too.
+  const [mode, setMode] = useState<BotMode>(bot?.settings.mode ?? "paper")
   const { data: markets, error: marketsError } = useQuery(marketsQuery(scope, mode))
   const { data: accounts, error: accountsError } = useQuery({ ...exchangeAccountsQuery(scope), enabled: mode === "testnet" })
   const schema = useMemo(() => botFormSchemaFor(markets, accounts), [markets, accounts])
@@ -104,21 +77,13 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
     },
   })
   const form = useForm({
-    defaultValues: bot ? botFormValues(bot.settings) : newBotValues,
+    defaultValues: bot ? botFormValues(bot.settings) : initial,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: schema },
     onSubmit: ({ value }) => save.mutate(value),
   })
   const market = useStore(form.store, (state) => state.values.market)
-  const venue = findMarket(markets, market)
   const account = findAccount(accounts, useStore(form.store, (state) => state.values.accountId))
-  const accountHint = accountsError ? "I conti non sono disponibili ora. Riprova tra poco."
-    : accounts && !accounts.enabled ? "Il controller non è ancora configurato per i bot su exchange."
-    : accounts?.items.length === 0 ? <>Non hai ancora un conto. <Link to="/exchange-accounts" className="underline underline-offset-4">Registralo nella pagina Conti</Link></>
-    : undefined
-  const leverageHint = venue ? `Al massimo ${venue.maxLeverage} per ${venue.market} su ${venueName}`
-    : marketsError ? `Il massimo di ${venueName} non è disponibile ora. Sarà controllato all’avvio`
-    : "Il massimo dipende dal mercato"
   const conflict = save.error instanceof HTTPError && save.error.status === 409
 
   async function submit() {
@@ -127,70 +92,72 @@ export function BotForm({ scope, bot, onSaved, onReload }: {
     element.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus()
   }
 
+  const fields = (specs: Spec[]) => specs.map((spec) => (
+    <form.Field key={spec.name} name={spec.name}>
+      {(field) => (
+        <SettingField field={field} list={spec.name === "market" ? marketList : undefined}
+          spec={spec.name === "leverage" ? { ...spec, hint: leverageHint(markets, marketsError !== null, market, modes[mode].venue) } : spec} />
+      )}
+    </form.Field>
+  ))
+
   return (
     <form ref={element} noValidate aria-busy={save.isPending} className="mt-8 space-y-10" onInput={extendSession}
       onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      {groups.map((group) => (
-        <fieldset key={group.title} disabled={save.isPending} className="min-w-0 border-t border-border pt-6">
-          <legend className="float-left text-lg font-semibold">{group.title}</legend>
-          <p className="clear-both pt-1 text-sm text-muted-foreground">{group.hint}</p>
-          <div className="mt-5 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {group.fields.filter(({ kind }) => mode === "testnet" || (kind !== "account" && kind !== "key")).map(({ name, label, hint, kind }) => (
-              <form.Field key={name} name={name}>
-                {(field) => {
-                  const shared = {
-                    name, value: field.state.value, onBlur: field.handleBlur, required: name !== "takeProfitR",
-                    onChange: (event: { target: { value: string } }) => field.handleChange(event.target.value),
-                  }
-                  const hints: Partial<Record<keyof BotFormValues, ReactNode>> = {
-                    leverage: leverageHint,
-                    mode: modes[mode].description,
-                    accountId: accountHint,
-                    ...(account?.keys.length === 0 ? { keyId: <>Questo conto non ha chiavi. <Link to="/exchange-accounts" className="underline underline-offset-4">Aggiungine una nella pagina Conti</Link></> } : {}),
-                  }
-                  return (
-                    <FormField label={name === "capitalUsd" && mode !== "paper" ? "Capitale assegnato al bot (USD)" : label} hint={hints[name] ?? hint} error={field.state.meta.errors[0]?.message}>
-                      {(control) => kind === "timeframe" ? (
-                        <NativeSelect {...control} {...shared} className="bg-card">
-                          {timeframes.map((timeframe) => <option key={timeframe}>{timeframe}</option>)}
-                        </NativeSelect>
-                      ) : kind === "mode" ? (
-                        <NativeSelect {...control} {...shared} className="bg-card" onChange={(event) => {
-                          const chosen = zBotMode.parse(event.target.value)
-                          form.setFieldValue("mode", chosen)
-                          setMode(chosen)
-                        }}>
-                          {zBotMode.options.map((option) => <option key={option} value={option}>{modes[option].label}</option>)}
-                        </NativeSelect>
-                      ) : kind === "account" ? (
-                        <NativeSelect {...control} {...shared} value={account?.accountId ?? ""} className="bg-card" onChange={(event) => {
-                          field.handleChange(event.target.value)
-                          form.setFieldValue("keyId", "")
-                        }}>
-                          <option value="">Scegli un conto</option>
-                          {accounts?.items.map(({ accountId, name: accountName }) => <option key={accountId} value={accountId}>{accountName}</option>)}
-                        </NativeSelect>
-                      ) : kind === "key" ? (
-                        <NativeSelect {...control} {...shared} value={account?.keys.some((key) => key.keyId === field.state.value) ? field.state.value : ""} className="bg-card">
-                          <option value="">Scegli una chiave</option>
-                          {account?.keys.map((key) => (
-                            <option key={key.keyId} value={key.keyId}>
-                              {key.label}{key.usedByBot && key.usedByBot !== bot?.id && " (in uso da un altro bot)"}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      ) : (
-                        <Input {...control} {...shared} type="text" inputMode={kind === "text" ? undefined : "decimal"}
-                          autoComplete="off" list={name === "market" ? marketList : undefined} spellCheck={false} className="h-11 bg-card px-3" />
-                      )}
-                    </FormField>
-                  )
-                }}
-              </form.Field>
-            ))}
-          </div>
-        </fieldset>
-      ))}
+      <FieldSet title="Bot e mercato" disabled={save.isPending}
+        hint="In paper il bot simula le operazioni sui prezzi reali. In testnet invia ordini a un exchange di prova, con denaro di prova.">
+        {fields([nameSpec])}
+        <form.Field name="mode">
+          {(field) => (
+            <FormField label="Modalità" hint={modes[mode].description}>
+              {(control) => (
+                <NativeSelect {...control} name={field.name} value={field.state.value} onBlur={field.handleBlur} className="bg-card"
+                  onChange={(event) => { field.handleChange(event.target.value); setMode(zBotMode.parse(event.target.value)) }}>
+                  {zBotMode.options.map((option) => <option key={option} value={option}>{modes[option].label}</option>)}
+                </NativeSelect>
+              )}
+            </FormField>
+          )}
+        </form.Field>
+        {mode === "testnet" && (
+          <>
+            <form.Field name="accountId">
+              {(field) => (
+                <FormField label="Conto" hint={accountHint(accounts, accountsError !== null)} error={field.state.meta.errors[0]?.message}>
+                  {(control) => (
+                    <NativeSelect {...control} name={field.name} required value={account?.accountId ?? ""} onBlur={field.handleBlur} className="bg-card"
+                      onChange={(event) => { field.handleChange(event.target.value); form.setFieldValue("keyId", "") }}>
+                      <option value="">Scegli un conto</option>
+                      {accounts?.items.map(({ accountId, name }) => <option key={accountId} value={accountId}>{name}</option>)}
+                    </NativeSelect>
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+            <form.Field name="keyId">
+              {(field) => (
+                <FormField label="Chiave" error={field.state.meta.errors[0]?.message} hint={account?.keys.length === 0
+                  ? <>Questo conto non ha chiavi. <Link to="/exchange-accounts" className={link}>Aggiungine una nella pagina Conti</Link></>
+                  : "Una diversa per ogni bot"}>
+                  {(control) => (
+                    <NativeSelect {...control} name={field.name} required onBlur={field.handleBlur} className="bg-card"
+                      value={account?.keys.some(({ keyId }) => keyId === field.state.value) ? field.state.value : ""}
+                      onChange={(event) => field.handleChange(event.target.value)}>
+                      <option value="">Scegli una chiave</option>
+                      {account?.keys.map(({ keyId, label, usedByBot }) => (
+                        <option key={keyId} value={keyId}>{label}{usedByBot && usedByBot !== bot?.id && " (in uso da un altro bot)"}</option>
+                      ))}
+                    </NativeSelect>
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+          </>
+        )}
+        {fields([marketSpec, { name: "capitalUsd", label: mode === "paper" ? "Capitale simulato (USD)" : "Capitale assegnato al bot (USD)" }])}
+      </FieldSet>
+      <FieldSet title={emaAtrGroup.title} hint={emaAtrGroup.hint} disabled={save.isPending}>{fields(emaAtrGroup.fields)}</FieldSet>
+      <FieldSet title={riskGroup.title} hint={riskGroup.hint} disabled={save.isPending}>{fields(riskGroup.fields)}</FieldSet>
       <datalist id={marketList}>{markets?.items.map((item) => <option key={item.market} value={item.market} />)}</datalist>
       {conflict ? (
         <div role="alert" className="space-y-3 rounded-lg border border-destructive/25 bg-card p-4 text-sm">

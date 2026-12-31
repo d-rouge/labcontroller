@@ -10,6 +10,7 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -73,18 +74,24 @@ func (e AssistantService) Valid() bool {
 
 // Defines values for AssistantSourceKind.
 const (
-	AssistantSourceKindAnalysis     AssistantSourceKind = "analysis"
-	AssistantSourceKindBots         AssistantSourceKind = "bots"
-	AssistantSourceKindJournal      AssistantSourceKind = "journal"
-	AssistantSourceKindJournalEntry AssistantSourceKind = "journalEntry"
-	AssistantSourceKindPortfolio    AssistantSourceKind = "portfolio"
-	AssistantSourceKindTrades       AssistantSourceKind = "trades"
+	AssistantSourceKindAnalysis       AssistantSourceKind = "analysis"
+	AssistantSourceKindBacktestTrades AssistantSourceKind = "backtestTrades"
+	AssistantSourceKindBacktests      AssistantSourceKind = "backtests"
+	AssistantSourceKindBots           AssistantSourceKind = "bots"
+	AssistantSourceKindJournal        AssistantSourceKind = "journal"
+	AssistantSourceKindJournalEntry   AssistantSourceKind = "journalEntry"
+	AssistantSourceKindPortfolio      AssistantSourceKind = "portfolio"
+	AssistantSourceKindTrades         AssistantSourceKind = "trades"
 )
 
 // Valid indicates whether the value is a known member of the AssistantSourceKind enum.
 func (e AssistantSourceKind) Valid() bool {
 	switch e {
 	case AssistantSourceKindAnalysis:
+		return true
+	case AssistantSourceKindBacktestTrades:
+		return true
+	case AssistantSourceKindBacktests:
 		return true
 	case AssistantSourceKindBots:
 		return true
@@ -95,6 +102,36 @@ func (e AssistantSourceKind) Valid() bool {
 	case AssistantSourceKindPortfolio:
 		return true
 	case AssistantSourceKindTrades:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BacktestState.
+const (
+	BacktestStateCancelled BacktestState = "cancelled"
+	BacktestStateCompleted BacktestState = "completed"
+	BacktestStateFailed    BacktestState = "failed"
+	BacktestStatePreparing BacktestState = "preparing"
+	BacktestStateQueued    BacktestState = "queued"
+	BacktestStateRunning   BacktestState = "running"
+)
+
+// Valid indicates whether the value is a known member of the BacktestState enum.
+func (e BacktestState) Valid() bool {
+	switch e {
+	case BacktestStateCancelled:
+		return true
+	case BacktestStateCompleted:
+		return true
+	case BacktestStateFailed:
+		return true
+	case BacktestStatePreparing:
+		return true
+	case BacktestStateQueued:
+		return true
+	case BacktestStateRunning:
 		return true
 	default:
 		return false
@@ -239,6 +276,21 @@ const (
 func (e ExchangeVenue) Valid() bool {
 	switch e {
 	case Hyperliquid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RegimeRouterStrategyKind.
+const (
+	RegimeRouter RegimeRouterStrategyKind = "regimeRouter"
+)
+
+// Valid indicates whether the value is a known member of the RegimeRouterStrategyKind enum.
+func (e RegimeRouterStrategyKind) Valid() bool {
+	switch e {
+	case RegimeRouter:
 		return true
 	default:
 		return false
@@ -546,6 +598,10 @@ type AssistantSettings struct {
 
 // AssistantSource One read of the panel's data, with the filters that were used.
 type AssistantSource struct {
+	// BacktestId Opaque identifier assigned by the server.
+	BacktestId   *ResourceId `json:"backtestId,omitempty"`
+	BacktestName *string     `json:"backtestName,omitempty"`
+
 	// BotId Opaque identifier assigned by the server.
 	BotId   *ResourceId `json:"botId,omitempty"`
 	BotName *string     `json:"botName,omitempty"`
@@ -583,6 +639,152 @@ type AssistantStatus struct {
 	Provider           *string           `json:"provider,omitempty"`
 	RemainingQuestions *int              `json:"remainingQuestions,omitempty"`
 	Service            *AssistantService `json:"service,omitempty"`
+}
+
+// Backtest defines model for Backtest.
+type Backtest struct {
+	// BacktestId Opaque identifier assigned by the server.
+	BacktestId ResourceId     `json:"backtestId"`
+	CreatedAt  time.Time      `json:"createdAt"`
+	Error      *BacktestError `json:"error,omitempty"`
+	FinishedAt *time.Time     `json:"finishedAt,omitempty"`
+
+	// Progress Part done of the current state, only while preparing or running.
+	Progress  *float64         `json:"progress,omitempty"`
+	Settings  BacktestSettings `json:"settings"`
+	StartedAt *time.Time       `json:"startedAt,omitempty"`
+
+	// State While preparing, the controller downloads the market history that it does not have yet.
+	State BacktestState `json:"state"`
+
+	// Summary Results are net of fees and funding. Returns and shares are fractions, for example 0.05 for 5%.
+	Summary *BacktestSummary `json:"summary,omitempty"`
+}
+
+// BacktestAssumptions Costs are in basis points, hundredths of a percent.
+type BacktestAssumptions struct {
+	FeeBps          float64 `json:"feeBps"`
+	FundingComplete bool    `json:"fundingComplete"`
+	SlippageBps     float64 `json:"slippageBps"`
+
+	// Source Venue of the market history.
+	Source    string  `json:"source"`
+	SpreadBps float64 `json:"spreadBps"`
+}
+
+// BacktestError defines model for BacktestError.
+type BacktestError struct {
+	// Code no_history, venue_unavailable, data_unusable, out_of_memory, engine_failed or worker_lost.
+	Code string `json:"code"`
+
+	// Message Technical detail in English.
+	Message string `json:"message"`
+}
+
+// BacktestPage defines model for BacktestPage.
+type BacktestPage struct {
+	Items []Backtest `json:"items"`
+
+	// Next Opaque identifier assigned by the server.
+	Next *ResourceId `json:"next,omitempty"`
+}
+
+// BacktestPoint defines model for BacktestPoint.
+type BacktestPoint struct {
+	At       time.Time `json:"at"`
+	Drawdown float64   `json:"drawdown"`
+
+	// EquityUsd Exact decimal number. Amounts of money are in US dollars.
+	EquityUsd Amount `json:"equityUsd"`
+}
+
+// BacktestReport defines model for BacktestReport.
+type BacktestReport struct {
+	// Assumptions Costs are in basis points, hundredths of a percent.
+	Assumptions BacktestAssumptions `json:"assumptions"`
+
+	// Curve Equity over time, oldest first. The highest and lowest values are always kept.
+	Curve       []BacktestPoint `json:"curve"`
+	DatasetHash string          `json:"datasetHash"`
+
+	// Decisions Candles that the strategy evaluated.
+	Decisions      int    `json:"decisions"`
+	EngineVersion  string `json:"engineVersion"`
+	ExperimentHash string `json:"experimentHash"`
+
+	// ResultHash Equal results have equal hashes. The command line prints the same value.
+	ResultHash string `json:"resultHash"`
+}
+
+// BacktestSettings defines model for BacktestSettings.
+type BacktestSettings struct {
+	// CapitalUsd Starting capital in US dollars as a decimal string greater than zero.
+	CapitalUsd string `json:"capitalUsd"`
+
+	// From First simulated day in UTC.
+	From openapi_types.Date `json:"from"`
+
+	// Market One of the markets that listMarkets returns.
+	Market string `json:"market"`
+	Name   string `json:"name"`
+
+	// Risk Limits the bot applies while it trades. Fractions are numbers, for example 0.005 for 0.5%.
+	// The risk per trade must not exceed the maximum daily loss, otherwise the request fails with the code invalid_risk.
+	Risk     BotRisk          `json:"risk"`
+	Strategy BacktestStrategy `json:"strategy"`
+
+	// To Last simulated day in UTC, included. Yesterday at the latest, and at most 366 days in all.
+	To openapi_types.Date `json:"to"`
+}
+
+// BacktestState While preparing, the controller downloads the market history that it does not have yet.
+type BacktestState string
+
+// BacktestStrategy defines model for BacktestStrategy.
+type BacktestStrategy struct {
+	union json.RawMessage
+}
+
+// BacktestSummary Results are net of fees and funding. Returns and shares are fractions, for example 0.05 for 5%.
+type BacktestSummary struct {
+	// CapitalUsd Exact decimal number. Amounts of money are in US dollars.
+	CapitalUsd   Amount `json:"capitalUsd"`
+	ClosedTrades int    `json:"closedTrades"`
+
+	// ExpectancyR Mean result of a closed trade in multiples of its initial risk.
+	ExpectancyR *float64 `json:"expectancyR,omitempty"`
+
+	// Exposure Share of the time with an open position.
+	Exposure float64 `json:"exposure"`
+
+	// FeesUsd Exact decimal number. Amounts of money are in US dollars.
+	FeesUsd Amount `json:"feesUsd"`
+
+	// FinalEquityUsd Exact decimal number. Amounts of money are in US dollars.
+	FinalEquityUsd Amount `json:"finalEquityUsd"`
+
+	// FundingUsd Paid. A negative amount was received.
+	FundingUsd Amount `json:"fundingUsd"`
+
+	// MarketReturn Change of the market price in the same period.
+	MarketReturn *float64 `json:"marketReturn,omitempty"`
+
+	// MaxDrawdown Largest fall from the highest equity.
+	MaxDrawdown float64 `json:"maxDrawdown"`
+
+	// NetPnlUsd Exact decimal number. Amounts of money are in US dollars.
+	NetPnlUsd Amount  `json:"netPnlUsd"`
+	NetReturn float64 `json:"netReturn"`
+
+	// OpenAtEnd A position was still open at the end, valued at the market price.
+	OpenAtEnd bool `json:"openAtEnd"`
+
+	// ProfitFactor Winning sum divided by losing sum. Absent without losing trades.
+	ProfitFactor *float64 `json:"profitFactor,omitempty"`
+
+	// WinRate Absent without closed trades.
+	WinRate       *float64 `json:"winRate,omitempty"`
+	WinningTrades int      `json:"winningTrades"`
 }
 
 // Bot defines model for Bot.
@@ -1147,6 +1349,17 @@ type Problem struct {
 	Type      string `json:"type"`
 }
 
+// RegimeRouterStrategy Chooses between trend following and mean reversion from the market regime. It exists only for backtests: no bot can run it.
+type RegimeRouterStrategy struct {
+	Kind RegimeRouterStrategyKind `json:"kind"`
+
+	// StopScale Multiplies the stop distance that the strategy computes.
+	StopScale float64 `json:"stopScale"`
+}
+
+// RegimeRouterStrategyKind defines model for RegimeRouterStrategy.Kind.
+type RegimeRouterStrategyKind string
+
 // ResourceId Opaque identifier assigned by the server.
 type ResourceId = string
 
@@ -1198,6 +1411,9 @@ type AccountId = ResourceId
 // After Opaque identifier assigned by the server.
 type After = ResourceId
 
+// BacktestId Opaque identifier assigned by the server.
+type BacktestId = ResourceId
+
 // BotId Opaque identifier assigned by the server.
 type BotId = ResourceId
 
@@ -1231,6 +1447,24 @@ type GetAnalysisParams struct {
 
 	// BotId Only this bot.
 	BotId *ResourceId `form:"botId,omitempty" json:"botId,omitempty"`
+}
+
+// ListBacktestsParams defines parameters for ListBacktests.
+type ListBacktestsParams struct {
+	// Limit Maximum number of items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Before The next value of the previous page.
+	Before *ResourceId `form:"before,omitempty" json:"before,omitempty"`
+}
+
+// ListBacktestTradesParams defines parameters for ListBacktestTrades.
+type ListBacktestTradesParams struct {
+	// Limit Maximum number of items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Before The next value of the previous page.
+	Before *int `form:"before,omitempty" json:"before,omitempty"`
 }
 
 // ListBotsParams defines parameters for ListBots.
@@ -1295,6 +1529,9 @@ type SaveAssistantSettingsJSONRequestBody = AssistantChoice
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginCredentials
 
+// CreateBacktestJSONRequestBody defines body for CreateBacktest for application/json ContentType.
+type CreateBacktestJSONRequestBody = BacktestSettings
+
 // CreateBotJSONRequestBody defines body for CreateBot for application/json ContentType.
 type CreateBotJSONRequestBody = BotSettings
 
@@ -1315,6 +1552,107 @@ type CreateJournalEntryJSONRequestBody = JournalContent
 
 // UpdateJournalEntryJSONRequestBody defines body for UpdateJournalEntry for application/json ContentType.
 type UpdateJournalEntryJSONRequestBody = JournalUpdate
+
+// AsEmaAtrStrategy returns the union data inside the BacktestStrategy as a EmaAtrStrategy
+func (t BacktestStrategy) AsEmaAtrStrategy() (EmaAtrStrategy, error) {
+	var body EmaAtrStrategy
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEmaAtrStrategy overwrites any union data inside the BacktestStrategy as the provided EmaAtrStrategy
+func (t *BacktestStrategy) FromEmaAtrStrategy(v EmaAtrStrategy) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"emaAtrPullback"}`))
+	t.union = b
+	return err
+}
+
+// MergeEmaAtrStrategy performs a merge with any union data inside the BacktestStrategy, using the provided EmaAtrStrategy
+func (t *BacktestStrategy) MergeEmaAtrStrategy(v EmaAtrStrategy) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"emaAtrPullback"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsRegimeRouterStrategy returns the union data inside the BacktestStrategy as a RegimeRouterStrategy
+func (t BacktestStrategy) AsRegimeRouterStrategy() (RegimeRouterStrategy, error) {
+	var body RegimeRouterStrategy
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRegimeRouterStrategy overwrites any union data inside the BacktestStrategy as the provided RegimeRouterStrategy
+func (t *BacktestStrategy) FromRegimeRouterStrategy(v RegimeRouterStrategy) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"regimeRouter"}`))
+	t.union = b
+	return err
+}
+
+// MergeRegimeRouterStrategy performs a merge with any union data inside the BacktestStrategy, using the provided RegimeRouterStrategy
+func (t *BacktestStrategy) MergeRegimeRouterStrategy(v RegimeRouterStrategy) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"regimeRouter"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t BacktestStrategy) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"kind"`
+	}
+	err := runtime.JSONUnmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t BacktestStrategy) ValueByDiscriminator() (any, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "emaAtrPullback":
+		return t.AsEmaAtrStrategy()
+	case "regimeRouter":
+		return t.AsRegimeRouterStrategy()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t BacktestStrategy) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *BacktestStrategy) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1354,6 +1692,24 @@ type ServerInterface interface {
 	// GetSession Verify the local account and refresh the idle deadline of the current session
 	// (GET /api/auth/session)
 	GetSession(w http.ResponseWriter, r *http.Request)
+	// ListBacktests List the backtests of the signed-in account
+	// (GET /api/backtests)
+	ListBacktests(w http.ResponseWriter, r *http.Request, params ListBacktestsParams)
+	// CreateBacktest Add a backtest to the queue
+	// (POST /api/backtests)
+	CreateBacktest(w http.ResponseWriter, r *http.Request)
+	// GetBacktest Read a backtest of the signed-in account with its progress and summary
+	// (GET /api/backtests/{backtestId})
+	GetBacktest(w http.ResponseWriter, r *http.Request, backtestId BacktestId)
+	// CancelBacktest Stop a backtest and discard its partial results
+	// (POST /api/backtests/{backtestId}/cancel)
+	CancelBacktest(w http.ResponseWriter, r *http.Request, backtestId BacktestId)
+	// GetBacktestReport Read the equity curve and the assumptions of a completed backtest
+	// (GET /api/backtests/{backtestId}/report)
+	GetBacktestReport(w http.ResponseWriter, r *http.Request, backtestId BacktestId)
+	// ListBacktestTrades List the simulated trades of a completed backtest
+	// (GET /api/backtests/{backtestId}/trades)
+	ListBacktestTrades(w http.ResponseWriter, r *http.Request, backtestId BacktestId, params ListBacktestTradesParams)
 	// ListBotRuns Read the state of the bots that the signed-in account has started
 	// (GET /api/bot-runs)
 	ListBotRuns(w http.ResponseWriter, r *http.Request)
@@ -1691,6 +2047,199 @@ func (siw *ServerInterfaceWrapper) GetSession(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetSession(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBacktests operation middleware
+func (siw *ServerInterfaceWrapper) ListBacktests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBacktestsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBacktests(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateBacktest operation middleware
+func (siw *ServerInterfaceWrapper) CreateBacktest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateBacktest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBacktest operation middleware
+func (siw *ServerInterfaceWrapper) GetBacktest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "backtestId" -------------
+	var backtestId BacktestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "backtestId", r.PathValue("backtestId"), &backtestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "backtestId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBacktest(w, r, backtestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelBacktest operation middleware
+func (siw *ServerInterfaceWrapper) CancelBacktest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "backtestId" -------------
+	var backtestId BacktestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "backtestId", r.PathValue("backtestId"), &backtestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "backtestId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelBacktest(w, r, backtestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBacktestReport operation middleware
+func (siw *ServerInterfaceWrapper) GetBacktestReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "backtestId" -------------
+	var backtestId BacktestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "backtestId", r.PathValue("backtestId"), &backtestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "backtestId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBacktestReport(w, r, backtestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBacktestTrades operation middleware
+func (siw *ServerInterfaceWrapper) ListBacktestTrades(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "backtestId" -------------
+	var backtestId BacktestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "backtestId", r.PathValue("backtestId"), &backtestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "backtestId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBacktestTradesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBacktestTrades(w, r, backtestId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2621,6 +3170,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/markets", wrapper.ListMarkets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/portfolio", wrapper.GetPortfolio)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/analysis", wrapper.GetAnalysis)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/backtests", wrapper.ListBacktests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/backtests", wrapper.CreateBacktest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/backtests/{backtestId}", wrapper.GetBacktest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/backtests/{backtestId}/cancel", wrapper.CancelBacktest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/backtests/{backtestId}/report", wrapper.GetBacktestReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/backtests/{backtestId}/trades", wrapper.ListBacktestTrades)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/assistant", wrapper.GetAssistant)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/assistant/questions", wrapper.AskAssistant)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/assistant/settings", wrapper.DeleteAssistantSettings)
@@ -4205,6 +4760,813 @@ type GetSessiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetSessiondefaultApplicationProblemPlusJSONResponse) VisitGetSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestsRequestObject struct {
+	Params ListBacktestsParams
+}
+
+type ListBacktestsResponseObject interface {
+	VisitListBacktestsResponse(w http.ResponseWriter) error
+}
+
+type ListBacktests200JSONResponse BacktestPage
+
+func (response ListBacktests200JSONResponse) VisitListBacktestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktests400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListBacktests400ApplicationProblemPlusJSONResponse) VisitListBacktestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktests401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktests401ApplicationProblemPlusJSONResponse) VisitListBacktestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktests403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktests403ApplicationProblemPlusJSONResponse) VisitListBacktestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktests413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktests413ApplicationProblemPlusJSONResponse) VisitListBacktestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktests503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktests503ApplicationProblemPlusJSONResponse) VisitListBacktestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListBacktestsdefaultApplicationProblemPlusJSONResponse) VisitListBacktestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktestRequestObject struct {
+	Body *CreateBacktestJSONRequestBody
+}
+
+type CreateBacktestResponseObject interface {
+	VisitCreateBacktestResponse(w http.ResponseWriter) error
+}
+
+type CreateBacktest201JSONResponse Backtest
+
+func (response CreateBacktest201JSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktest400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateBacktest400ApplicationProblemPlusJSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktest401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateBacktest401ApplicationProblemPlusJSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktest403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateBacktest403ApplicationProblemPlusJSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktest409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateBacktest409ApplicationProblemPlusJSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktest413ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateBacktest413ApplicationProblemPlusJSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktest415ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateBacktest415ApplicationProblemPlusJSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktest502ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateBacktest502ApplicationProblemPlusJSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktest503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateBacktest503ApplicationProblemPlusJSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBacktestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateBacktestdefaultApplicationProblemPlusJSONResponse) VisitCreateBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestRequestObject struct {
+	BacktestId BacktestId `json:"backtestId"`
+}
+
+type GetBacktestResponseObject interface {
+	VisitGetBacktestResponse(w http.ResponseWriter) error
+}
+
+type GetBacktest200JSONResponse Backtest
+
+func (response GetBacktest200JSONResponse) VisitGetBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktest400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetBacktest400ApplicationProblemPlusJSONResponse) VisitGetBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktest401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktest401ApplicationProblemPlusJSONResponse) VisitGetBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktest403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktest403ApplicationProblemPlusJSONResponse) VisitGetBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktest404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktest404ApplicationProblemPlusJSONResponse) VisitGetBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktest413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktest413ApplicationProblemPlusJSONResponse) VisitGetBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktest503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktest503ApplicationProblemPlusJSONResponse) VisitGetBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBacktestdefaultApplicationProblemPlusJSONResponse) VisitGetBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelBacktestRequestObject struct {
+	BacktestId BacktestId `json:"backtestId"`
+}
+
+type CancelBacktestResponseObject interface {
+	VisitCancelBacktestResponse(w http.ResponseWriter) error
+}
+
+type CancelBacktest200JSONResponse Backtest
+
+func (response CancelBacktest200JSONResponse) VisitCancelBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelBacktest400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CancelBacktest400ApplicationProblemPlusJSONResponse) VisitCancelBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelBacktest401ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelBacktest401ApplicationProblemPlusJSONResponse) VisitCancelBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelBacktest403ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelBacktest403ApplicationProblemPlusJSONResponse) VisitCancelBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelBacktest404ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelBacktest404ApplicationProblemPlusJSONResponse) VisitCancelBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelBacktest409ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelBacktest409ApplicationProblemPlusJSONResponse) VisitCancelBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelBacktest413ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelBacktest413ApplicationProblemPlusJSONResponse) VisitCancelBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelBacktest503ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelBacktest503ApplicationProblemPlusJSONResponse) VisitCancelBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelBacktestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CancelBacktestdefaultApplicationProblemPlusJSONResponse) VisitCancelBacktestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestReportRequestObject struct {
+	BacktestId BacktestId `json:"backtestId"`
+}
+
+type GetBacktestReportResponseObject interface {
+	VisitGetBacktestReportResponse(w http.ResponseWriter) error
+}
+
+type GetBacktestReport200JSONResponse BacktestReport
+
+func (response GetBacktestReport200JSONResponse) VisitGetBacktestReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestReport400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetBacktestReport400ApplicationProblemPlusJSONResponse) VisitGetBacktestReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestReport401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktestReport401ApplicationProblemPlusJSONResponse) VisitGetBacktestReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestReport403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktestReport403ApplicationProblemPlusJSONResponse) VisitGetBacktestReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestReport404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktestReport404ApplicationProblemPlusJSONResponse) VisitGetBacktestReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestReport409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktestReport409ApplicationProblemPlusJSONResponse) VisitGetBacktestReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestReport413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktestReport413ApplicationProblemPlusJSONResponse) VisitGetBacktestReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestReport503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBacktestReport503ApplicationProblemPlusJSONResponse) VisitGetBacktestReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBacktestReportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBacktestReportdefaultApplicationProblemPlusJSONResponse) VisitGetBacktestReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestTradesRequestObject struct {
+	BacktestId BacktestId `json:"backtestId"`
+	Params     ListBacktestTradesParams
+}
+
+type ListBacktestTradesResponseObject interface {
+	VisitListBacktestTradesResponse(w http.ResponseWriter) error
+}
+
+type ListBacktestTrades200JSONResponse BotTradePage
+
+func (response ListBacktestTrades200JSONResponse) VisitListBacktestTradesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestTrades400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListBacktestTrades400ApplicationProblemPlusJSONResponse) VisitListBacktestTradesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestTrades401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktestTrades401ApplicationProblemPlusJSONResponse) VisitListBacktestTradesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestTrades403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktestTrades403ApplicationProblemPlusJSONResponse) VisitListBacktestTradesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestTrades404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktestTrades404ApplicationProblemPlusJSONResponse) VisitListBacktestTradesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestTrades409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktestTrades409ApplicationProblemPlusJSONResponse) VisitListBacktestTradesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestTrades413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktestTrades413ApplicationProblemPlusJSONResponse) VisitListBacktestTradesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestTrades503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBacktestTrades503ApplicationProblemPlusJSONResponse) VisitListBacktestTradesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacktestTradesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListBacktestTradesdefaultApplicationProblemPlusJSONResponse) VisitListBacktestTradesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7840,6 +9202,24 @@ type StrictServerInterface interface {
 	// GetSession Verify the local account and refresh the idle deadline of the current session
 	// (GET /api/auth/session)
 	GetSession(ctx context.Context, request GetSessionRequestObject) (GetSessionResponseObject, error)
+	// ListBacktests List the backtests of the signed-in account
+	// (GET /api/backtests)
+	ListBacktests(ctx context.Context, request ListBacktestsRequestObject) (ListBacktestsResponseObject, error)
+	// CreateBacktest Add a backtest to the queue
+	// (POST /api/backtests)
+	CreateBacktest(ctx context.Context, request CreateBacktestRequestObject) (CreateBacktestResponseObject, error)
+	// GetBacktest Read a backtest of the signed-in account with its progress and summary
+	// (GET /api/backtests/{backtestId})
+	GetBacktest(ctx context.Context, request GetBacktestRequestObject) (GetBacktestResponseObject, error)
+	// CancelBacktest Stop a backtest and discard its partial results
+	// (POST /api/backtests/{backtestId}/cancel)
+	CancelBacktest(ctx context.Context, request CancelBacktestRequestObject) (CancelBacktestResponseObject, error)
+	// GetBacktestReport Read the equity curve and the assumptions of a completed backtest
+	// (GET /api/backtests/{backtestId}/report)
+	GetBacktestReport(ctx context.Context, request GetBacktestReportRequestObject) (GetBacktestReportResponseObject, error)
+	// ListBacktestTrades List the simulated trades of a completed backtest
+	// (GET /api/backtests/{backtestId}/trades)
+	ListBacktestTrades(ctx context.Context, request ListBacktestTradesRequestObject) (ListBacktestTradesResponseObject, error)
 	// ListBotRuns Read the state of the bots that the signed-in account has started
 	// (GET /api/bot-runs)
 	ListBotRuns(ctx context.Context, request ListBotRunsRequestObject) (ListBotRunsResponseObject, error)
@@ -8284,6 +9664,168 @@ func (sh *strictHandler) GetSession(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSessionResponseObject); ok {
 		if err := validResponse.VisitGetSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBacktests operation middleware
+func (sh *strictHandler) ListBacktests(w http.ResponseWriter, r *http.Request, params ListBacktestsParams) {
+	var request ListBacktestsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBacktests(ctx, request.(ListBacktestsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBacktests")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBacktestsResponseObject); ok {
+		if err := validResponse.VisitListBacktestsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateBacktest operation middleware
+func (sh *strictHandler) CreateBacktest(w http.ResponseWriter, r *http.Request) {
+	var request CreateBacktestRequestObject
+
+	var body CreateBacktestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateBacktest(ctx, request.(CreateBacktestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateBacktest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateBacktestResponseObject); ok {
+		if err := validResponse.VisitCreateBacktestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBacktest operation middleware
+func (sh *strictHandler) GetBacktest(w http.ResponseWriter, r *http.Request, backtestId BacktestId) {
+	var request GetBacktestRequestObject
+
+	request.BacktestId = backtestId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBacktest(ctx, request.(GetBacktestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBacktest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBacktestResponseObject); ok {
+		if err := validResponse.VisitGetBacktestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelBacktest operation middleware
+func (sh *strictHandler) CancelBacktest(w http.ResponseWriter, r *http.Request, backtestId BacktestId) {
+	var request CancelBacktestRequestObject
+
+	request.BacktestId = backtestId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelBacktest(ctx, request.(CancelBacktestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelBacktest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelBacktestResponseObject); ok {
+		if err := validResponse.VisitCancelBacktestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBacktestReport operation middleware
+func (sh *strictHandler) GetBacktestReport(w http.ResponseWriter, r *http.Request, backtestId BacktestId) {
+	var request GetBacktestReportRequestObject
+
+	request.BacktestId = backtestId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBacktestReport(ctx, request.(GetBacktestReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBacktestReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBacktestReportResponseObject); ok {
+		if err := validResponse.VisitGetBacktestReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBacktestTrades operation middleware
+func (sh *strictHandler) ListBacktestTrades(w http.ResponseWriter, r *http.Request, backtestId BacktestId, params ListBacktestTradesParams) {
+	var request ListBacktestTradesRequestObject
+
+	request.BacktestId = backtestId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBacktestTrades(ctx, request.(ListBacktestTradesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBacktestTrades")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBacktestTradesResponseObject); ok {
+		if err := validResponse.VisitListBacktestTradesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9012,194 +10554,222 @@ func (sh *strictHandler) GetPortfolio(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"7L3rdttGlij8KvXxm1mT9MAyLcvpxH9myYrc7Ylju2V158yJ3FpFYJOsCKyCqwqS2D46z37W3lWFGwES",
+	"oETZcfTHlgSgrvt+/TSK1SJTEqQ1o+efRhnXfAEWNP12GMcql/ZVgr8IOXo+yridj6KR5AsYPR/x4nk0",
+	"0vAxFxqS0XOrc4hGJp7DguOH/6ZhOno++v8fl1M9dk/N4xMwKtcxvEpGNzfR6HBqQeM3CZhYi8wKhbOe",
+	"zoFJuLbskqc5MDVldg4s03ApVG5Yxmewxw4le/Ujs3NumTBMKsuEpPdSYSzTYHMtDeOSwSKzS/fRKHLb",
+	"+piDXlb2RcvYcg8veHxhwXSf2qR84Y6O7YVaM5u6w4mOpdXLzqnAP72rya7jOZcz2ASFsPLeHS/gJ1hu",
+	"nNy9c0cTvxYLYVfR4Gd+LRb5gsl8MQGNaCAsLAyzyoN3FzynNF51MQlMeZ7a0fNn42i0cOOOnj8Z429C",
+	"+t+ikV1m+L2QFmagaW2nmifQeRzWP932IMLoNziVBpMpaYBo0TutJiks8MdYSQuSDohnWSpijgf0OHNv",
+	"/OdvBk/rU88Zw7g0Y/28T+BjDsayKRcpJHsMyVCsEmAiAWnFVIAhAoPPcw2My4Rp982rhMVKa0i5BcOE",
+	"ZVfCzpkBfQmapWpm9ugw/SIqtJY2lSQCl8DTd1ploK3AI5jy1EA0yip/+jTisRWXsAoq73OTgUwgYZ5G",
+	"GxZziUTRiJlkgkDF3+5EqRS4HN1EI5EMgdRopFUKG7/Ad26iUW5AOyj5FGY2Vgs5G93cVMHlV1xF5XU/",
+	"SxT2+qFYuJr8BrHFsf3hveMzGHiAhEG1H9btJVzSDSHNK/cJYY1fEteaL/ExsitaSpq+nY6e/9r/VD80",
+	"wfAdN4Zxw4grOWTnCQEe8UTP/SYGpGXKszxu/IPVw6VFrznEv2cJt7A1HDaBqjH9uktcBASo7//4mseW",
+	"JRCLBU898dtj7m2DVHChJCwZ14Ac/+/vWaLSlGuDIJ5xa0HjKP989F+/jh/98OE/vzk723M/fftf/zaK",
+	"mrAYjQ4lT5dGmIFHMFm+UHYjAPmx36ciBoOzTZY/Cg2x2+vwj4+vhT0Bbrb7+meuL2CLRROgQPJCOamx",
+	"YBnjVZYRjRK+NKu3+iNfGkcVuWUpIMAqCSxOlYGEER+JmEoTIsBCG0vMrReS+uX+6DCxiZlTrRary3mJ",
+	"U7CELwmGTo8KjLqag8OpDLRQCcqWPE1xMVOlF9yOno8IX1oAaaGSjdTxhbI/42s30chN0Hd379zbyETy",
+	"xYLrZe9b9K/j0agWWVslfBmFU+izzVwiQeKTFAI8NHiR5dpCwibKGnY1VwaY4ZfhkgvGNAEibI7Ncr9Y",
+	"thDGODa7wMWsg7QGpaHTL06VNlsH3JWVl0fpgTbySF1BlTrCNjCwlapVoHEYQXGoQBJRDyyL80WeciSu",
+	"fzdJf87jie4q13kDlmkweWoZYgyhgMGbLNQvhw9W0W8gE/dAGMSiPY/4uJCNACTB+jX3WWnjmnGSqH5W",
+	"xYjNU1l3P+8K7Ctk49HTMY4BEg/919Gf8Rf3px/o36ffPcP/eJqOPrRsq0Y2d3r3F7BskaqiUconkK4i",
+	"5Bu+KJToibJ77PhjztNwkxewDJqzsnMUV4WxZu/2FxeNroSUQs76batxz7jHsKOV+64PXCxs3X17ZrZy",
+	"OC/AlIC/Fd9x993CeZoUeBNINLURXJMhOUcCoeEUwJDWMc1lIuRsjx1eguYzcG9plZMK4C82RnaGb/M6",
+	"Z9PgDSZzIWf4MneDkPxUl/Lcg9fKmEH37r/b5ptfhBz02QTMMJgchml44oOG9zcz6JtUmd5YQm+buyH5",
+	"7/NFIAtuCZ5DR+xfoBVTmkmYETHd8xrQj5pfJepK3s38r7meOX07TcNCSgJe40bCGjYXszmYYBQUVSmt",
+	"XHGmjChWPJReZVpNhX3JY6tarJK/OKLDTL5gibgUiGqTZTg6ky9KGVLYucpt/VTrspXKJ6Tktty103jK",
+	"9dz5ZXvqWaxrKKWORldKm1vw8A3UvIYPFeZeHkeJBSWK1nBvBVpbWYMxwlgu7aE0V6A30ucGcSw+aqjv",
+	"KUfYhGu7xw6D7U5IZj7mSKQnmscXYE3ETB7PUc//df9DxDRMQZtAup11wKlLZOH2WnAbU9aw4ALP7285",
+	"GFxDj/tz47dww+NL0EvPGHDeK268+UExt+GI0Z9ipT3803qdoQuZDYr29EamtC3fOHxFL4kY+vPXcD3v",
+	"abWrHLZpanAXUu6u9WzWAsLRXA2X3XgmfnIC2YJfvwY5s3O0szrTavj9+5pt4tf/79H//fCfq9aIaHSl",
+	"hYW3Ml06OypJ1SJd1u62QUXFQlh3W3jQ3v7HDFjDpkoj6YR0GiGlrOq7o7odeIMh2Cm3aWOTTxqbfFLf",
+	"JH/0L7S7+P/3zp8/+vCnVguMh4z+AOHfb0JAGCesduXw1l9+rjWUgw8DgtVbahXbT7z+2WKQwFFL6wPI",
+	"WC/pGQnonnJ7PJtzw5wbwqvP+MoiNwQBEjVrkBY0WoNnvMv2W1zo3V1HNMrJmJgc2hVF8JEVixZtcOgN",
+	"1k+xOuHauw2una1pfAXqvx+vgv3KGX70K258u7/528aJFANFYTVrN/q3yrwDNjoXxiq9XAXLY65TAZoF",
+	"v5cpQBGVyljJS9CG/DHbWu9WrqhmbP9uVa0SMk7zBP5b5VryFnX3lzmQHkvUMIzOFnxZGtJ/c98isyp3",
+	"FPM0BU00k8wa4eQ3oE9j8uD3ETFE7CpQ5dyAJmZqVYoKGUqHV6SK4dOEW85mCozD5jAxOZoME+j3cyob",
+	"S5Wc4dZ0Dp6Cr6HFtwHKko6fnb3fJc2uwHcAwpUrjlbowlocqFDwYMtRGUguCIfsXKtMxKNolABkBuCi",
+	"3ZrTGO1ttgVa0WLbTKT5DDUfSJh7I3Jg4AxRHoHYW4Rip9nzOIbMkmqvapi1suyFkMFNtYo5He64XTBg",
+	"78rzB7DhuqwVcjbU/xI7dt17zQ32fhONSh6LDGW5npJUWG8Lfy7CUAC8BQZBGRjHp+0ExJ/VAGdkO0Ru",
+	"Eoubu6zMvP5anNQ9zGj1VjqrfmE05hLS/zBE4aKgzwCbitSSukM6BpLB3ECyaoCa1GJr+vupw3dvugB+",
+	"ooaPqbqHgzJOpv+A9NGpsGn7mMFvtdGcfiFkMlCX+gk/Ge6x8paJqnrZqits69lCyOkvOkYjy2etR2e9",
+	"M371gepxog388Zv251wssgfu/OQvJjAh1IinKhWK+JDb/IgAC/+zwd4RgLf6c2EM+a1gif4nCtHawMEs",
+	"t7m5tUJTx/TiUU3rjLlk3Fy0KZtrIQYkyvNJl1qUSyvS2kRIh7msmBW8b5nlBkcisstOC5/GVECaOF5K",
+	"KpIziQ9VjDKt0OzXYvQ5UouMS88HNMQgLn2w0MfinNA6EqS9u7Pk3BHnDhfQBtYhwnFogMSWxDvWMEyH",
+	"jEagtdKbZgnbOKaXkcIKKcx82EyZVjMNpgUh3nFtWaIklKZsEjiYsdxCxJRMl+xqLlKKZM04jogWa52T",
+	"9bPDPFyYaDaYik1FiOpzCIXQhd86h/2QY6A99Z6LXu4fuVB8519vwmotoLbYeFhUFYDWQfOhMfkiK9Bs",
+	"gJBzpIz3ywnJJtwIwzIlpDURm+cy0ZDYOWmVHOlg7AlNHTmmAC8yUz/wcOkrl+sN20hkUrCtYVfRyKQi",
+	"wxCw/sOaQsKr7+8fIMuo6wXFQTCvm7XSLZMhT+w7b1NlcIuIwonUN1IdfPUc1l3vcSAJQ1QKlbQch1Tn",
+	"fvcRu8SjOc8lv+QiRYoZETk/z6XjOxFTuT1X0/MFLOgDkDMh4dyFlCK6Xyl9Afo8Vca2HuYCjOGzlmWc",
+	"QjyXIuYpS8BykSLwHctZKsx8b6MQE7vgmDD4uoPbeVBlmGhAVOWAWOp+sY/FZhFvB+6WD6CTiXdBtWPG",
+	"WoqO+7DL7Z1s3I6qg1TWsu5ATshvM/RE6qS0z+VXqS9FM+m2sOZjWj5TqHnjETdsjCTgBbcwilepuio8",
+	"xN5ykl5h4OEFZP1NknXgqEHpszYoRQpgwP6Vm3mr2JhALEy7FH3EZZKCKd03xmpuYbZkgJtANrYpDC4a",
+	"ORrzD9DGW6hWVgDXGWixANm9SOdtD49XroGn3h9v2JxfAgP605ybebBaxmqxoDsQEiUcIa0pDcV0Iz3I",
+	"FIFB9cSiGnA191o/+5V91na1Duq3NUHxTFieehxtiYJEEc+/VI9VpvjuIsbZnQabkdyC5iYuKaChEdH8",
+	"zfj//PoEHWroVfs0jp48ufm2iG7+9CTav+mIcF4XAmsEBVxA0tDXNke7FrHEqyagmuzgoTsVxv7s/+Cz",
+	"sxr7+/Xw0f/2PkPczfimdTPBiFkxYH93sM4N+c+zs+vx+NHZ2fX++Ozs+s8vP3xT+duTl+5vf2p5r+M4",
+	"tTAXPawmJ/gaycoOpfuLy/79jojd17zj2iLm7ebJHvsfMBY0PvOEBV82NnIBYZYtlLHs6Xff4ecGv+8X",
+	"5Ny0jXgrb4iVrSBEZd/+xDwc0qbWImPQLZrG2Jrq5EzmsZJWK/LbIGtLFU9Mi9jq7bOon4HLFSQitgRi",
+	"CsE+8zGHHFygiZ8El+7UM9ycFzvxDSfP0Y5lDGldcy4hZeVKcVcCd7UQkvsoowXPMnz/+acRLPih1e/y",
+	"NEUdpwtQjumt95XjhZlYwInKKZuyS0wq36lCmKdoS2fbdEaum2ikJPSINmqs5CbaJKq1reFD9aB2Fyp5",
+	"UmSEJszMufYCwlRziu02EXn+4JrjLbPx3vgZ/eHZv68qb3W6v4u4Q2RkseUyXp605AUClyE6jrTMahIF",
+	"4vIiT63IUufaFBbxW1iBLFyYi3ZDw6r4eZ0pk+u2XDM8vEDirVgE05tkKgPpI/CUbJ9nrcg7PNpSoAV0",
+	"qKDcjNK8ZWTdOy4SCvXywZKM05s+dopMgcleyTEdHLaIguT9bqjdmRZxEetIkpSzrfe8xEoQXBsfqYRf",
+	"FjH/QZx2msMWlyjBvpPDcENWT6XHthDODu2xbBG7Dgv4o/M3VqSpg0vPB0EmkRNHk/Cn6lm3m4S/tMDQ",
+	"KyFPWplkY54qYTA9YeY2Qfs1/t9AzipkVK+8DqUVwrMx6r8j8rOEjlYpQw3VbrewRw/Oq4VLEZS39Y6S",
+	"3nZeVTPx3jYuSySjyiprVtfyeDZFY71Q9jBPxNDzT/lg14PPRFqtKpFwLwteUQgdxBeQDFF6KhbslWeX",
+	"oBMRt2hEsZI4MLAFcFnR9V0UrWELbmP0iytTkP8QblUVT8Mwo6j48TxW8lyLVMClGEUjqeR5AhY0SpcT",
+	"kYL/W/Hlh0337LKrwk7K/a5e5037BfcOtGvm/LrPCv9ema5U+M0oUckltLtM0j32Qtm5S32BKWiQMRQh",
+	"1PhlqR1gKJaI5+7KXXohUn/AcGeX5taS/VKtQ9Efly9gYCTASsZ0mDaM1YFLP7daqzOegS7UQxOSLpVk",
+	"WT5JRezYnNljFoyVYJkBmRimdFKJP8dnTIJFYzWJmLKAyHCSuQFzJulFysfeY0iXkauRNKiBp+5BqM5S",
+	"mMz3zmQFqmm9o2jkl9OuRql7sEqrrzTNHw/Pi0RDqWjfRHXiyGWWbIhteaf7eKYXZYUFfbHFJ8M4MwoH",
+	"w774mHNphV32X5WxKhu4EYuyuB36UVmapVeNFZ8AnYp/QTJMRG8AW5g4qoBI5aBq1189jsrxV6+7co8t",
+	"S+yAaa/zD+QzKANMeMplTEmQLuzX2WezNDeeLbv5vYrtrNtOHWI8ScJLQf3G31YU36Z/5O10lVL/EmL9",
+	"kVX5DPk5GG8sNwXyu/hfibyKJSJZkVM6IddvdJiZYvemjS3U9S2zMN8B/demJfo3WMaXC/Dh4U5ZnAAV",
+	"IcCHhVJsleWpadcNt8n4zCoEeQNTKmi3i4/bAnm3R/s7VAYrsFj3SjZW1rLYTkVvk3pYB4IuOuKN+QOI",
+	"CGVcmVI+zbJUgPGxPcIGdZu9DKZFZ5gkDXvVzOjtjOO9Z/++dyaR1qCVjiLoaCCX2IMSFFzH4IgE83FB",
+	"jKL00JxgIhfpdiUMeAJVFrMyZeStq2clL3kqknMyB57JFXqVgkvGbtehKAbC5ZdVDUbhI7c/Hs+9XWWP",
+	"vaLQ6KBtXdXInuXaGueVaHEQMeHJb9hvyF6nYCraZtVoVmZJ+vdHz/efHPz54Pun3x38eWOCG7/+EU8T",
+	"s91bnGX+LstkEcc1UmWo8CBHFZLUSyfPOSE5bBP5A+VvLJSGIJKTHki1M/pHfu2Nx+MnHYY+XHyJqI17",
+	"C1O69SC1I55VXXn9pHd3yJ0GyZethkhPOSLnMg3m+qj3Od/F8SKivANNp9gfNrh1qCwklTqi5dx+NQ0q",
+	"W1taA4qbprUGlEQloncRx3yozrBFYH0Cxm1mVUCqZk9xg9RjqnQINyg8f4EAC+vyHT1ocKahUO2Dulm6",
+	"8zKeG0i8fJp1OPBAWi3AHKYYWZKszxBxFoc8Tby9ubRES3VVry8lipqllejPVdHCz/4iVUg5X7TYtFwh",
+	"IkfVaWT/CXGcifuuNcws5ZUQueaelhVtU6sYjGGuuOCEJ+kyWh955sZ+D2iE7a9ludqP7dJaJTWWhwOj",
+	"Wg90g3TuGA5u5uoKz5pRzTmU1pET7Y+ZgVjJpEN88zDSQjMPc6sW3Io4wJFhRqDiUBxOAV3rJd6qdbd5",
+	"fe5JZbhGwE+7EXhXAbuE8T5ctxl06+vKhiDbgLW1q6scZzdFeS0G23MHm3KQcG1KjFprMinOYeXOfChn",
+	"w5ZbIUczDC3IM0+FNGRkHw9VQ50D+ooLn57PmYQrtkKnSN3zldRG/sabAQkFBfOH7v5K5KzyYzVeocO4",
+	"toPwJ6SYMe37NvFP7CSUhA2BfDHXesnslQofm7sKkoKq5bqXea9q7r750FZNFkGNbjkYW13J2Glu/N/J",
+	"+rmN6F46CNaEYjlpmpnlYqLSsuDIi9Mjx0N9TmMRFEMiuoNp7sV8KgaGYvg2oVpD08t8ZFfTTT2BlMXo",
+	"HZGhmoi6kmTTD25Oh3xYEwFFMdAG2YPJNVXEIidsxsno/aoZAmQVKvy5FB9XMqq/jqiyZohORwSXjw/v",
+	"FcjVQTKJWg0kId2skRRh/5TZmiRo+NUmHtnYZTFNx9ILwX5wyb5D2+2EJ3uAnXvJnzSqDGR/+90929/h",
+	"GuK8I9vv7TalHWhZx2HUtgp5cC3s4FVWC+A2IpNO376L2OnhyV+OTyP2/vTk8PT4L/8TsZNX73+K2PHP",
+	"xyd/OX5z9D8RO/5fp8cnbw5fI5l4/epvf3/14+Hpq7dvWqXZeykBV2bWNpxEQYXwIUAhnrFazfFVMA47",
+	"jmA2y4/DnSDZQLvh1+M06XR9FHnBt/CBdBg2s2D4rKDkOsp1H85RmmiAh7Td2TmBKVlmvLcTszl0YS/t",
+	"dHYOovVrxfqtip33ZlLgURBJ/YSjjKfkptVvGdLTxeAqw7UdQUMaGBik8fPh48PTE5b5+GQnRFoNMqE4",
+	"0KnmC2+ungDjoVhNiEYtYlsQMSofhPgOk6orH954JmmUisF7StBAD7cRl4MI02bt5laXxYA7emPst+fd",
+	"UAEHv4+NFKV4EXkEN7Zl0oMfNs150agp0IgYb1PwjJjh7W61RbyTli/3a18+bf3SquzQ6p/95bclyKiM",
+	"JZSVHoPTB5uQcnh6ssleWlvIeK/Vemv5BbyjCM6WYOpTYiLt89fCptnbhaAcAqu8QBfUD84cJ7qTtSI2",
+	"bQNTzfLJrlhFA0RXxq9BYu26G3ATVdBk9XJbSU29Tc/gBhNbBV/xJAnZ+WuVorA2//p2VQcuYNmfhVaa",
+	"C7VJwrLHbYchSCOmj1yEVt/v3vjXKVZR5r3no3zwtXFqXot0o5brKu+jHiZKB9cDZrawFHYWElm11BcG",
+	"u5hLNCsXIW743OyxXzx6C2uYgVgDGULwTePsNvQeeck6uusMkrGa+LK5rpPbabRG4mnC+apc5mIC/TU1",
+	"jDzjazSa8UfTw0cvP3w66DDyVAF7II7PQNrK0vpZ3VZw90O0dlMFM3n3il1hiT+7tz2+D6VHRUX+QXiN",
+	"5sEXob3MHYQaUocNasRDoE/WlDKM1lU7pDplLUX4Cb9DGf7ajW0qtFHfVntXgrsx631Wu12TurZYYYUk",
+	"22/ozEXRILWI2Irhf10cbJ0gV6TA+TIDnYqPuWi38ftCisNzH4YmMrSbcH3pPSYbjSj6pR3QmG0A5nd1",
+	"VGkPt4Wj+g7w64Vy1kmpLOl+VN+TDDNeGUJNqGjLwF1A+nAlBo/sTAYx1DmPZiBB+0qmqNyUbVgaV8BT",
+	"kAnXPgOisdao6ACCGPgfBv93qX3/UhL2GDVvUrk1IgGG5UJxM/vjH36g9daXeybDehPu9a2NaRWWz0yb",
+	"d9S7zvAxYY2LklRyQBVxDySnfNY0XqwKYbbddlEUdC+yCLgrsrzI7HKPHaUCZyzjtDTIBDTeETfsr6c/",
+	"v14t1Toed1Gl8ff4zwv85wj/Oa6RpVYKZEMNwT7nQO/e3g7mEkXczP7g/DWuwVRXq24wnvbcmo/g34Kx",
+	"921ctLu0roAA3YVdu2C1GxpWnwyPF7/jtLFuqBmSR+bve+dWTz9PpYHa15cd0tjjjnGzL6Kh4U9ntt3g",
+	"Sk4otv/9uCYY+nR0bLtxF6i7BULeGd61IVEdc8L5bCa5p3y2pUt9seAmGuBaf2+VdsmUGCunY26aDvWn",
+	"+4ME86hNMo/aRPOoSzavMb3WSjVUreiWCseT/fG9ahx+V1v5Miq9lHugbRCt1wax3YETpNubEdbbBuKv",
+	"1UzIIw3UnZmnQ8OXMm7MldJJjSIVf2zc8Pfri+u3NW6pNkBuCuMGHglpQLpmVQxjpVIWPlivzz7tCsQp",
+	"f9w7f/Th03703dM2i03jrPOy73Kx97bDLlvHDjjiMjCppXzU9etKmsEA6CiCVKpDdC955+GG/mRaWMKw",
+	"etYrSMCdMNTNvN/A1XbW9duA/rM+sL9to/BBeBIxs5Hn3D/y+M133NctvSJbuzd+f/6FjT6FDSc83B69",
+	"nbHWuQZazAZaXHILoX0TlxULNNlb5nDNfRBrzXNYgaRaXOv1t/9Vtcd/d3DTp4FY41SDJdevuu0M3xVl",
+	"6ocd30yrPOtPNotp/oLfbXR3+NHXLniL2i61EOZbFoI6coMVLiZXgMg1w0YRM2JKh2DxqZjlmmQjqCX4",
+	"XnHTCOntLIC48iDkm/wD84fvZkt/8/FMVM+Im1CQqj3tuagi2itC3795QxHtfUP6h9QfxGHXgosDvMEq",
+	"7xYg7tXfpnwwMD7aZSH3nvTUvd7RJ90P5ttPrD2n02LeAcFC7/NFoZV7qAi/+qbszs3a0vPlS8xarzaS",
+	"/52muCMTsiwFRGMlHYlqS3u/uzT3ahJLv5NDihJiXnu8HmiP+Twkz0QU4+ZLSipt0edM7Z9mFGywd+uk",
+	"fWpzGI6upcCwxyJ2RcWjnHskYFvMpVQUiocD+WA9QmW6adzOYnPy2meqHVBBtxY4Wjmd6EurNtAE5TZY",
+	"bSW6Wk1SWGzZuKAlrZLciq+S1qemaAy0eu9rzJnLrO1B4wbpaWmx9FNFoRNBubC2U2gtFDuwScdcKQMY",
+	"cWyvAKQPU50qzOQVHmcXrpDqpasmXqae+4KQrqwu+XHhWhgf60OO16JH03MmlYsn8kFEwrbFmDbDNmsV",
+	"e1uDNq3K3se8zWzpo+6Ez+c3tTjK1ULyiKO53ZwHXw9O3Jh37gMMy3W232NhU1+1vmb8Yw5MkPVuKijD",
+	"24iZbHaVbmaeORXow6en++3xSCeq7dCoUhwq5oYtuMQyFXYOQpOjmygowoNvqeVIJU8WQtInjKdG+c9M",
+	"JYxDJmxGfZ4o55jSpK3yDafCW//hRlfa9RqtRnrQBCNn/2iFgfdgzPCqXXCdCQ3m0HY3cw3hrUnqoq/5",
+	"xKg0t8AS4EkqJJiumojd+cWxylqO/Y2Sj5yqWb1oSn+0imVcW9qW64AqJJtodWVAM9c+pTPpEE00B30M",
+	"NG5ZUeVQ2sC0Fm8brufJYhSNnuE/T+jfp2P6eT6KRgf4z5P2UJtGLlZlQBQVRtGIBIXuT8t8qd11JZnC",
+	"MPFatLOPJlFDjkekPcnjonxr606zYTk7w7OJdJEh1sNBXTb2M67Psh2FJdYyevyxtUJQ6eLbROUKCo1c",
+	"w9EPqxh3MeWRT0Ule4GQlSQvybiP2bHM78AwCmKqhBKdyb6xRDTbxizgMnnRMUDH2tY7Rta7vv7UjrMG",
+	"4lwLu3yPN+kA2jjqd6TUhYDOg/2rtRlau5h/ncX0/h57rVSGXJolcAmpypwKhBv96+npOyRBhqXxuf+M",
+	"wolcrVaaLlhZRufnf1XGPirfLJfv+/7f4PqFnKrWJHhUGDT1xzbh2jC3Gu+gWDKRYBkiNJ2NO9RBnSxD",
+	"W2BfHMpX8SyGZcKwYDGkoM5HQmKUWDmtchwuqne9jhr9sWkRBWtDhlcuNwNNuqGSbKa5tCWLDstENukX",
+	"WD1vkJdCK0k/Vzs3SkVfRMyoUPe2ekw215IdjJ+SqEUC1TEVatW+GgDLKcDqMc+Eu8gjHs/h0ZF330r1",
+	"iBwDDlq9IItO76My5vvw3StX6NZx2NF472BvHDRQnonR89HTvfHeU8eB5gSRON/jcEb4h1mb3fckIKet",
+	"CRF77K1OqCf/ZFl6+tiPAet86w7G5RIxf1Y9XorH23M6hTslJDUj9GwdhuXgOpGFWdCmU/ktX3lMRcw6",
+	"OzZUXjycWtCkJ4fjp73vj8cNfzKV4YlpeY9/89TXUeaNdNttggJ6CJ1W/fQY10IWDL9fUq0PxuOuoYu1",
+	"Pg4aFb3/ZOD7T4e9/2TY+88Gju8pwYBvqiWrCV7q5MV4I0p/MC6y9So27CC0KS1mQu6xQ+pWboo2M0++",
+	"Yz+JF3h7//3+7Zu9M+kCOwOQt7Crg/EPbAIxzw0UuOIiQH2lhjO5gg1HFD/mQanUMF+oZHlngFpxuN7U",
+	"RYng96yjyJO7RpE29PCPmA+g+zIxY/zDTjHp4MmzYe/v//AlY6qDZcbr2Eov1ZjQ409FFtaN8+sPYQGH",
+	"4Vui7hm38fxO6cD73GTOHIZGFnUBJhRc94KP10P9Hs4kjnkBkKE90/VrUlcSE8NxWkEWDaULw6Zxw+MQ",
+	"CwPpJZgQnx2qRx6Mf2ijFC5wareUwo/upupHLMb3SSx8hO0XSiwOftfE5Z6JhUcz6iUNpESspx2h83yX",
+	"AHuEWpIhFxH6ChlVg7JkCT302mCQSqVvaE6NGailBhnJo2A+Ym8zMr3yxLPvFKaWUXLMywq3399HcnIm",
+	"Cy01rPHcKnWeYnJ1WTbWFQFgc5UmqDmTYW4Z5giB0ty6LJEW7P8L2MOy+X6DYpIO+DEHvSxVwEVpsS7R",
+	"N+qJioX79iZqnjMl1eQZrtmqhC8j91/ZxG8Uta4nK7Kw+xEDv1mfvN2ykLeuzqswISmrbdai/l+vSWv9",
+	"LXaqOoSrbKF1ZMX1z78OQjeUcO3vDyRc+18yoXN37fLlap2tKjmFpCpXXAjkUHgkZAsdDKaPCiFcpRTF",
+	"S7uE4TDJe+ckawFlfFL4oIuVPyjBw4HoFNIUmUlRDKA0gfm0PvJOoCg6V1eOuZB4SLapVpgikxZxNiLg",
+	"LSD2uBiBpPTNCvcA7Xr/WV29ZkdcMix5EnjLlWILIckF6Cx0YTFRraRYEOjJFeOyjRTj0lyBdrmXIG3I",
+	"YYVrC2RKPHxF5mMRAyX3Et7NKmjjZyzPGAfGLWqVz+ZlV8OK+Q/XURocKQmqmjaLj8kNSyPtsTfKmcuE",
+	"8dHAe2fyjSJ30yJTiJzPvdbB6eAgKfYfxBirrrgOm6d6+mIhnEV0TnVhYmUs2Srj1VRPq0n44aFYME9T",
+	"zHp9WTdm4FjFIZxPcrP05QG5dP7CYk11nQi35Qu+uq17gak5Iq373K1b6TOpuQX3a6i4L1Vl3w7Qw4Gg",
+	"XPdsvE+bLUWwYuxQr1Tpyh+FDO1w984kfv6063Op7HkJzlHlyQUszzWgC6U5ei7L3Hha3EHX6FYsAOVJ",
+	"XAQeNJ1P+dgD57mL2V2p2htOWaorZ0gO1xGAWmmSgVN08zs4o6BOkLZNtDw0F3WGsQO9Moz/N3+Z965b",
+	"hgUcEmnolrsc4agSFWHrOUEPdqod2Kl2K8E9Gx/cJ7M+NBdNNxWWKyhBSk3bWXIbD67W2UsASdf2TLjd",
+	"gu1dW9NcExGB6RRiu+q3+ZEmL6W+spdmA2sP2pPtGp60kgc7f24YJDz3aP8gLA6HP3dTRffJLmhzZA6d",
+	"lgIFswJY1XSKi2i1spz6MYXxkf/OaInc+I2aqGRJXNqAmz3ArsskqYUYRa430CVIciJXTaV7rcaPzXC3",
+	"C9WmrFzZyi9iXyImnivku4FvFGJAAPEHx982FkLUZJxpvCKwt4MyikE4ZZbfoY6y4gF86UMtZbAhlipW",
+	"QwBep5ZQG9eZcloJt2FnUdHr+zoDWTbVvYClK20D2uslHgF9GiHIWC+dQPxLUdoRX/FhlkW+DlbLyopq",
+	"MNN1or6TcZ1wdiaDEdM1sZI4GEU4+BJBLhKoLoI6mn5R9lG1WgSRvS5zn8lyWr8VoeR5aGYX5g7xPp47",
+	"lG/iJG1S7Xt+2cGsdijeHhEd+GzC7SZy5SLtHbF6EGS/QAcqRX+7un8lxevi367sBTFv0vYiwjdE5Io9",
+	"oCJS5nb+OFUzIe/emnNQJZS0BK2sa+RMqFsNckPaaXIKPG4JDqL17QZLVwov9ELTFmmWBnJ7APR41OVX",
+	"ajHIZWeM3ygazYEn5Lv5NHoP9lEZLFhupBlsePMVyA9fR7iDj/kcPf/1Q01aETPqd+BMOZ1uTI+EKre3",
+	"xsI25MFx+4CwD9L3EQ7JBhXsDwux90z/T+g2mK1oFtVoW5cOQATf0ZIGXJky86LLM+TvfZfKU5iiNYyD",
+	"YoWL6OX7gJAv+8b/AVpMfePCWgS1b7mlwczLrJeQ6FKkJNeBpASHItGrM1ziDVyVrXHYiQ89IhdF8XEx",
+	"jXdiYHgTKf0uCYnig1vDe18U028f37sqvVIJOeoyHhaWabgUKjdFw43WEABq3vHlxQCEQ+oTP1xcyYMd",
+	"YcsAYnK0NwG7xQAb3bFkvGJDqOSuuMxBN+SrHwubgVP12alPtqmUfKci7t7ukEPEvCaOvtJyb2Xg06pL",
+	"UbcagHmSlD6kMNDtPYeF3ysMeU7LPp/maVrq9VWzcBEXlcupkMLMISk+Nt3R0wGTdqQ3hOHr2vX9BVEX",
+	"22shEuFZqIRMJ/yg2n8FUUNJwngB/CGCga63hc0//hR+9CHVXfJfDVV2zNi6rFBhqX/I4LZ71yh4DY46",
+	"fUGFKSnTakYNKJCEm7KI8DA57kUBjqObD+vB9XHMZewqmN1ijtvy7V78q2BKoR06TzXwZOn6jK/Kwke0",
+	"sy8B59wZp5B8Zdg3/uFrwlZqLlbBVrLlChNznTjc5Np19gpVyDZgloZMadupA/aCeRcI5YKmqGYlymfe",
+	"12O5hVZvbQDHE7eAewB8P1MH+LuDeAD5L5RBkdeT6h2hSeOy4kg3Jl9khYeVsxISJwXF2yVvskUZqB5W",
+	"lB3hU9WiUhRu+hLNKmWjxScHfz74/ul3B3/eUEB7p/aVapvZDfYV38v1gT58ucYbIxZ56vrqFNkTu6QH",
+	"yj7SuexGfQQfYWFB1R6Ax/OQwhFalVXrqFYqGMZQtivI+ExIgm2MjCi+FCYUNWQUdHHFzZl04VZ+wD32",
+	"S7CfVMxDRS0UF2gSdeWpYwhGjTiVY1RjmKMzGd4y1UQOylcRhuXyQmKFhxa7DJEsKn660zgtNwVOtjH7",
+	"xFTqDn4lRtT93wVfXwWdsthba0qKv6mKcKvW+DEq5UmokgB1cxALiFyc1qsfm86NlWSr4d4N9TsvXPJC",
+	"9XM6qAd/w+38DX0S+74ch8N7fkklJovZHDYVXIUQE9VTZXu7FggnKxkqEzXUsdBl81c7M/erz2fpV+1G",
+	"fmVd6N5XgY1fel0Cjvpn8LxV8KBvhi5i/eNPE9UwxTfrXOMExZCN4PiiFEiRaXgwPnDN3gshsUBLqnHX",
+	"boVRdsfSV6eJXz1Y9+/Rul8FpW42M0wpUoVdPd81dyracBE3WHAbzxvB6z36zgaLi8uZNCHzkVIs7xjX",
+	"Oovz7JQpfZ6iPGtYUijGw2p3iCK8kMj3jTtvbMX7YFj53fPFE8hSHkMN4XnI/e5Hg9o45GOeJ8KusbLE",
+	"yI1D++dGPAwunwcqpCFWOqlW1QhFZFWZTAO+D9Iee8czJ48aNkeWL9WZpBqyNVMMGnFqlpc6yTkgkjNR",
+	"9pxeOg/mmfYCPi+UPaTd7hZf3RwdnJl6Q9A+I+zgU2T1fDVY+pWaUejeXF4H3Z5vzhXgGWFweybfipgZ",
+	"zw1s4ZVXd+GQL8pYUJ+CZFmGw7lKe1TW3jVEaPRzohd9PqartuWaEXOmgdCzs5KnQEqgFykmpjTMsWRU",
+	"dcHLlSp9jSLVSAaMVVnWTgDe4XnuXiR3DadWcP9ILRa+WLKrnvHAkn/3xOFFquILJuGKgbRaBJ+Ir7zi",
+	"SEIralf6nXUUgw4wftAC4zVWx5wfkN5wLa4dknXwv9A/bcc4UMRHrOCBf4QCPpFUlxI5KcSLByb4BTPB",
+	"Ske23Wq9nViz+II4IiUXlhX4QzufiTunBSSfi9Od0PQPrO6B1d1dODQ2wFpldSSjOp87n3Ehu/hdvjYp",
+	"zoPSZwHW9w336AP/+T34sj8D9yGx6nMxnz12V3baM7kSGheGpXp7qYgr+YgV4XKiqmUFn/uiKsWlWOW7",
+	"5GHnlXqhqzPZyvfe4kppBa7IMzE17/gL1QMjlvpW/ed8oi7hnPp6ny/4NT5JZqCLRbNvfP89LGTo2zqy",
+	"UMDPqaANGfnbCA9cupZbruxhRKtw/Dcq2SzVUTSWp3Be3AGVnnbLadQdtGCsBFsIBNQWB2/AcfFgMjhP",
+	"hMFPkihALMUmTlUuEyolUfn1TOLvQp7nxgVnur2Gv3xTce8WNa3nwrBwJLK0rhfFK5T2IVIkR7i1NbV5",
+	"/FLYb7GZoake3ZlMgV+CYcJ6HhD5jFkvebAULD11HaPa6sPgOLv1IhPG3r+9vpvTaPsgFP2Bc8relwEc",
+	"G3hXmQ7kSwZVDf4dQhYi8pejHB16SlKGjRY0xVi+9BtzVCMUSQ29MoVlubTCtcSn8OjPajjErJAHZepB",
+	"mbozOnDspa9MqxhMaU7pQOxBORC7MB36oMuH3IeH3Ic/FJ4WgaTVjId7Vzzd5I8/Wdcs9mYLrwF9WqoT",
+	"ZfEH3Ixn2/RO+E4YjNzu8CEQZI/uAXu6fOhOp3hAmC/TUKOkv6Gd48vmYP7QYLlEraB9P+rRkZUnZXP/",
+	"euRLKOIqnFxMmQ0hPIcHH7mdwwLl0Y56zae15KEzyZsdOsb1pvHPxjiSoVwn3wK3qAhbzWTqSAc69huv",
+	"tH7dGQI35upKEKpUJTcRU2lSyjEPGUL3x90CSpTgtqHiqUvQQWDcefqEc7IFi1qJD7rSh+RMHpERsQxD",
+	"1cVezl0H8sgVYz3XiDy+T8+KHY5908jno3JPWRmnhmj+bXdKRAPqd9dMtjnRPWdJtE7fVezY38NDSaSv",
+	"wHyFYZq2bCbPk0QH9VWuUJFSmV1huY8/QR2EvFR72/Yabd2TPBnwhnLlwlkpNrWSHkxW7ij0jj6Twpoi",
+	"1sHVWC+KxQd4LjpIhXh3b2MvAlxbyITrC9FGJjaVi/XvMndCye+wY8eDhWiLDiItaFVahgv+O0h0Pm5i",
+	"3jrZuA1RH9O8zz/dwbz3knqZcQkpy7gxfkBqzaDWCPW+t4EhmlA2lyYMy5ZNwd2bzri5MK4VbXFjtXaB",
+	"/vZ4lmmFfBH/eIWZz3aPHRU+UCEveSoS7P9QegVdMwjXTe2belOZM+lfQoiAdBq2EKs8dS69RPOrb0t3",
+	"ItYpVlr8C7yLsVU8ilpkow53Z1s7syQJl/0TLHcvBeEkn0kCKqbukn7oHkO1CXLnQKzhgUT/QQtKOgO3",
+	"67TtkZhLdvjulScFrpHLbUUpotDlg59guTv5qhKWEDpTVuMhqTsiBoScFuTuTDr/X0EJG4JTxfWX4+Su",
+	"Qr6LJZiD7iFYBaqzSaj6CZYPAtUfTKAitOsw6t2JMBX1/ojwsiJ9/aZyLXn62AdYbqy4UuyCZB8NMaCC",
+	"QA3h5yDLxy7jjCwUSaMYi1QWNlRjOZOVcizspUhxDyxWi4mQ8JxxGqMakMbT1AsnCwwbgoVhMdfUKRhx",
+	"HHRmmZDGkql46uSguUqBWbi2XcbL/3Znc+yPZtfFX1Z8lb9QZqNVbCpkEmo9W2FTV/977lYfMW7YlRbW",
+	"gouIEDOpNCmJ3HQ6M/HLpivzNciZnY+ePxmPyYtZ/I47txY0jvPPX/95dnY9Hn/407+NopX2H9Gn9tn4",
+	"rHcpfn/qp3zNeLdo8L/qESavAZ6mA0wNU9DMKpSQCd6QCRD7oVkLhT3457hG7iE+5t4ij6+i8dLF9Xac",
+	"vvcQ9N1B4VFYXf5LUgQoVVYxIeM0TzovHbGzNudU6QW3o+cjSjJvvc5GEyTeezKrBk21S8e4B6k+fnGC",
+	"gYf6R7cw7HuOEsj8vfVc+O6gbsPvWwFp26JGuL+7qWpU4TO70lz9FEd+rHvWXGsbbEHAN8rCQ62je651",
+	"VMXT3kUcGuLi40/4w11peiQuu2JktChK7qlEUB5QWZf6evvXdaHvehZ2oZWs4uUm3Y7g+I+j3H3ZDOkd",
+	"6AXHV9OgcA8F+qiritedg2BbzNN66BvfG3E+9ZLxA8zeW2mvgVA60HzgKPbdV/n67qDFEbLzKl/3wQ5c",
+	"Ea77E9M+T9GvXlLaQ/mvP3D5LwvSuvjKrYRHlxfYN/aR3H4FceFsIWRugQHXqQBdqYXuXuxfBn0/KIBn",
+	"kuKUW9IpX9la4CR1dqauFJC4xIEuk+HPfosrRLm+059VUkv/rtYlyw2w12I2t7SJMqvTsL8uM9Cp+JiL",
+	"JDzoMr4sVFLPVOBp+nbayR4qMdC4NOINBeiMKBhtxyYad3BdMZvuaWFNoBt7iNa8R6OOR91QIpdLZ/0s",
+	"QzPZXMzmYGyROl3FYczQrvQtypS2U5UK1V0od1GEhCZiOgUN0lK7e2dudbjJkwQSZtWMAh722DGP52ym",
+	"VZ6xWF2CNgxfo+LvOFDomF9rxADGBVsIi3EUyvLUzeB8gzy2zOSLAu5CdFYqjG/jgl7GF0V5+ysoFheC",
+	"vHyVwfBpCKFe0ixunDM5yZ3hiOhlYK4krrhaZlOlQ/wYlTV0bv6wmphL/JgqwPBqk4hG3cQmhTyTKyTy",
+	"ORMrlK/oP2XyRUeJw3fFhe6QQpSTdJhw3dUXjTkWlIOC14LSyUMHiHvUYHwhhKjIvjVFnn4o5JSm/Yvl",
+	"Nxrwfxr5ztehH/2vH24+3Py/AQA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

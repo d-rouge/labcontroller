@@ -199,6 +199,14 @@ func (r *assistantReader) tools(journal bool) []assistant.Tool {
 		r.tool("trades", "Single trades of one bot with their executions, newest first, 50 at a time. For totals use analysis.",
 			map[string]assistant.Parameter{"botId": oneBot, "before": {Description: "The next value of the previous page."}},
 			contract.AssistantSourceKindTrades, func(in readInput) string { return "/api/bots/" + in["botId"] + "/trades" }),
+		r.tool("backtests", "The user's backtests, newest first, 50 at a time: settings, state and summary of the simulated result.",
+			map[string]assistant.Parameter{"before": {Description: "The next value of the previous page."}},
+			contract.AssistantSourceKindBacktests, func(readInput) string { return "/api/backtests" }),
+		r.tool("backtest_trades", "Simulated trades of one completed backtest, newest first, 50 at a time. For totals use the summary in backtests.",
+			map[string]assistant.Parameter{
+				"backtestId": {Description: "ID of one backtest, as returned by backtests.", Required: true},
+				"before":     {Description: "The next value of the previous page."},
+			}, contract.AssistantSourceKindBacktestTrades, func(in readInput) string { return "/api/backtests/" + in["backtestId"] + "/trades" }),
 	}
 	if !journal {
 		return tools
@@ -237,7 +245,7 @@ func (r *assistantReader) tool(name, description string, parameters map[string]a
 		maps.DeleteFunc(input, func(_, value string) bool { return value == "" })
 		for key, value := range input {
 			// IDs can become part of the path, so nothing else may pass for one.
-			if _, known := parameters[key]; !known || ((key == "botId" || key == "entryId") && !resourceID.MatchString(value)) {
+			if _, known := parameters[key]; !known || ((key == "botId" || key == "entryId" || key == "backtestId") && !resourceID.MatchString(value)) {
 				return "", invalidInput
 			}
 		}
@@ -248,7 +256,7 @@ func (r *assistantReader) tool(name, description string, parameters map[string]a
 		}
 		query := url.Values{}
 		for key, value := range input {
-			if key != "entryId" && (key != "botId" || kind != contract.AssistantSourceKindTrades) {
+			if key != "entryId" && key != "backtestId" && (key != "botId" || kind != contract.AssistantSourceKindTrades) {
 				query.Set(key, value)
 			}
 		}
@@ -263,7 +271,7 @@ func (r *assistantReader) tool(name, description string, parameters map[string]a
 
 func source(kind contract.AssistantSourceKind, input readInput) contract.AssistantSource {
 	origin := contract.AssistantSource{
-		Kind: kind, BotId: optional(input["botId"]), EntryId: optional(input["entryId"]), Text: optional(input["text"]), Tag: optional(input["tag"]),
+		Kind: kind, BotId: optional(input["botId"]), EntryId: optional(input["entryId"]), BacktestId: optional(input["backtestId"]), Text: optional(input["text"]), Tag: optional(input["tag"]),
 		From: calendarDay(input["from"]), To: calendarDay(input["to"]),
 	}
 	if mode := contract.BotMode(input["mode"]); mode != "" {
@@ -339,6 +347,19 @@ func (r *assistantReader) nameSource(ctx context.Context, origin *contract.Assis
 			return toolError("read_failed: service_unavailable")
 		}
 		origin.EntryTitle = &entry.Title
+	}
+	if origin.BacktestId != nil {
+		var backtest contract.Backtest
+		answer := &memoryResponse{header: http.Header{"X-Request-Id": {requestID(ctx)}}, status: http.StatusOK}
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "/api/backtests/"+*origin.BacktestId, nil)
+		if err != nil {
+			return invalidInput
+		}
+		r.api.operations.ServeHTTP(answer, request)
+		if answer.status != http.StatusOK || json.Unmarshal(answer.body.Bytes(), &backtest) != nil {
+			return toolError("read_failed: service_unavailable")
+		}
+		origin.BacktestName = &backtest.Settings.Name
 	}
 	if origin.BotId != nil {
 		bot, err := r.api.store.Bot(ctx, currentSession(ctx).AccountID, *origin.BotId)

@@ -482,6 +482,112 @@ export const zMarketList = z.object({
     items: z.array(zMarket)
 });
 
+/**
+ * Chooses between trend following and mean reversion from the market regime. It exists only for backtests: no bot can run it.
+ *
+ */
+export const zRegimeRouterStrategy = z.object({
+    kind: z.enum(['regimeRouter']),
+    stopScale: z.number().gte(0.1).lte(10)
+});
+
+export const zBacktestStrategy = z.discriminatedUnion('kind', [
+    zEmaAtrStrategy.extend({ kind: z.literal('emaAtrPullback') }),
+    zRegimeRouterStrategy.extend({ kind: z.literal('regimeRouter') })
+]);
+
+export const zBacktestSettings = z.object({
+    name: z.string().min(1).max(64).regex(/^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$/),
+    market: z.string().regex(/^[A-Za-z0-9]{1,20}$/),
+    capitalUsd: z.string().regex(/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/),
+    strategy: zBacktestStrategy,
+    risk: zBotRisk,
+    from: z.iso.date(),
+    to: z.iso.date()
+});
+
+/**
+ * While preparing, the controller downloads the market history that it does not have yet.
+ */
+export const zBacktestState = z.enum([
+    'queued',
+    'preparing',
+    'running',
+    'completed',
+    'failed',
+    'cancelled'
+]);
+
+export const zBacktestError = z.object({
+    code: z.string(),
+    message: z.string()
+});
+
+/**
+ * Results are net of fees and funding. Returns and shares are fractions, for example 0.05 for 5%.
+ */
+export const zBacktestSummary = z.object({
+    capitalUsd: zAmount,
+    finalEquityUsd: zAmount,
+    netPnlUsd: zAmount,
+    netReturn: z.number(),
+    marketReturn: z.number().optional(),
+    maxDrawdown: z.number().gte(0),
+    exposure: z.number().gte(0),
+    closedTrades: z.int().gte(0),
+    winningTrades: z.int().gte(0),
+    winRate: z.number().optional(),
+    profitFactor: z.number().gte(0).optional(),
+    expectancyR: z.number().optional(),
+    feesUsd: zAmount,
+    fundingUsd: zAmount,
+    openAtEnd: z.boolean()
+});
+
+export const zBacktest = z.object({
+    backtestId: zResourceId,
+    settings: zBacktestSettings,
+    state: zBacktestState,
+    progress: z.number().gte(0).lte(1).optional(),
+    createdAt: z.iso.datetime(),
+    startedAt: z.iso.datetime().optional(),
+    finishedAt: z.iso.datetime().optional(),
+    error: zBacktestError.optional(),
+    summary: zBacktestSummary.optional()
+});
+
+export const zBacktestPage = z.object({
+    items: z.array(zBacktest).max(100),
+    next: zResourceId.optional()
+});
+
+export const zBacktestPoint = z.object({
+    at: z.iso.datetime(),
+    equityUsd: zAmount,
+    drawdown: z.number().gte(0)
+});
+
+/**
+ * Costs are in basis points, hundredths of a percent.
+ */
+export const zBacktestAssumptions = z.object({
+    source: z.string(),
+    feeBps: z.number(),
+    slippageBps: z.number(),
+    spreadBps: z.number(),
+    fundingComplete: z.boolean()
+});
+
+export const zBacktestReport = z.object({
+    curve: z.array(zBacktestPoint).max(500),
+    decisions: z.int().gte(0),
+    assumptions: zBacktestAssumptions,
+    engineVersion: z.string(),
+    datasetHash: z.string(),
+    experimentHash: z.string(),
+    resultHash: z.string()
+});
+
 export const zAssistantService = z.enum([
     'openai',
     'anthropic',
@@ -541,6 +647,8 @@ export const zAssistantSourceKind = z.enum([
     'analysis',
     'bots',
     'trades',
+    'backtests',
+    'backtestTrades',
     'journal',
     'journalEntry'
 ]);
@@ -556,6 +664,8 @@ export const zAssistantSource = z.object({
     period: zAnalysisPeriod.optional(),
     botId: zResourceId.optional(),
     botName: z.string().optional(),
+    backtestId: zResourceId.optional(),
+    backtestName: z.string().optional(),
     entryId: zResourceId.optional(),
     entryTitle: z.string().optional(),
     text: z.string().optional(),
@@ -612,6 +722,8 @@ export const zLimit = z.int().gte(1).lte(100).default(50);
 export const zAfter = zResourceId;
 
 export const zBotId = zResourceId;
+
+export const zBacktestId = zResourceId;
 
 export const zTradeId2 = zTradeId;
 
@@ -837,6 +949,64 @@ export const zGetAnalysisQuery = z.object({
  * The analysis.
  */
 export const zGetAnalysisResponse = zAnalysis;
+
+export const zListBacktestsQuery = z.object({
+    limit: z.int().gte(1).lte(100).optional().default(50),
+    before: zResourceId.optional()
+});
+
+/**
+ * One page of backtests.
+ */
+export const zListBacktestsResponse = zBacktestPage;
+
+export const zCreateBacktestBody = zBacktestSettings;
+
+/**
+ * Backtest in the queue.
+ */
+export const zCreateBacktestResponse = zBacktest;
+
+export const zGetBacktestPath = z.object({
+    backtestId: zResourceId
+});
+
+/**
+ * The backtest.
+ */
+export const zGetBacktestResponse = zBacktest;
+
+export const zCancelBacktestPath = z.object({
+    backtestId: zResourceId
+});
+
+/**
+ * The cancelled backtest.
+ */
+export const zCancelBacktestResponse = zBacktest;
+
+export const zGetBacktestReportPath = z.object({
+    backtestId: zResourceId
+});
+
+/**
+ * The report.
+ */
+export const zGetBacktestReportResponse = zBacktestReport;
+
+export const zListBacktestTradesPath = z.object({
+    backtestId: zResourceId
+});
+
+export const zListBacktestTradesQuery = z.object({
+    limit: z.int().gte(1).lte(100).optional().default(50),
+    before: z.int().gte(1).lte(2147483647).optional()
+});
+
+/**
+ * One page of trades.
+ */
+export const zListBacktestTradesResponse = zBotTradePage;
 
 /**
  * State of the assistant.

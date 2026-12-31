@@ -18,6 +18,10 @@ import { Route as ProtectedExchangeAccountsRouteImport } from "./routes/_protect
 import { Route as ProtectedPortfolioRouteImport } from "./routes/_protected.portfolio"
 import { Route as ProtectedAssistantIndexRouteImport } from "./routes/_protected.assistant.index"
 import { Route as ProtectedAssistantSettingsRouteImport } from "./routes/_protected.assistant.settings"
+import { Route as ProtectedBacktestsIndexRouteImport } from "./routes/_protected.backtests.index"
+import { Route as ProtectedBacktestsBacktestIdRouteImport } from "./routes/_protected.backtests.$backtestId"
+import { Route as ProtectedBacktestsCompareRouteImport } from "./routes/_protected.backtests.compare"
+import { Route as ProtectedBacktestsNewRouteImport } from "./routes/_protected.backtests.new"
 import { Route as ProtectedBotsIndexRouteImport } from "./routes/_protected.bots.index"
 import { Route as ProtectedBotsNewRouteImport } from "./routes/_protected.bots.new"
 import { Route as ProtectedJournalIndexRouteImport } from "./routes/_protected.journal.index"
@@ -74,6 +78,28 @@ const ProtectedAssistantSettingsRoute =
     path: "/assistant/settings",
     getParentRoute: () => ProtectedRoute,
   } as any)
+const ProtectedBacktestsIndexRoute = ProtectedBacktestsIndexRouteImport.update({
+  id: "/backtests/",
+  path: "/backtests/",
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedBacktestsBacktestIdRoute =
+  ProtectedBacktestsBacktestIdRouteImport.update({
+    id: "/backtests/$backtestId",
+    path: "/backtests/$backtestId",
+    getParentRoute: () => ProtectedRoute,
+  } as any)
+const ProtectedBacktestsCompareRoute =
+  ProtectedBacktestsCompareRouteImport.update({
+    id: "/backtests/compare",
+    path: "/backtests/compare",
+    getParentRoute: () => ProtectedRoute,
+  } as any)
+const ProtectedBacktestsNewRoute = ProtectedBacktestsNewRouteImport.update({
+  id: "/backtests/new",
+  path: "/backtests/new",
+  getParentRoute: () => ProtectedRoute,
+} as any)
 const ProtectedBotsIndexRoute = ProtectedBotsIndexRouteImport.update({
   id: "/bots/",
   path: "/bots/",
@@ -131,9 +157,13 @@ export interface FileRoutesByFullPath {
   "/exchange-accounts": typeof ProtectedExchangeAccountsRoute
   "/portfolio": typeof ProtectedPortfolioRoute
   "/assistant/settings": typeof ProtectedAssistantSettingsRoute
+  "/backtests/$backtestId": typeof ProtectedBacktestsBacktestIdRoute
+  "/backtests/compare": typeof ProtectedBacktestsCompareRoute
+  "/backtests/new": typeof ProtectedBacktestsNewRoute
   "/bots/new": typeof ProtectedBotsNewRoute
   "/journal/new": typeof ProtectedJournalNewRoute
   "/assistant/": typeof ProtectedAssistantIndexRoute
+  "/backtests/": typeof ProtectedBacktestsIndexRoute
   "/bots/": typeof ProtectedBotsIndexRoute
   "/journal/": typeof ProtectedJournalIndexRoute
   "/bots/$botId/edit": typeof ProtectedBotsBotIdEditRoute
@@ -150,9 +180,13 @@ export interface FileRoutesByTo {
   "/exchange-accounts": typeof ProtectedExchangeAccountsRoute
   "/portfolio": typeof ProtectedPortfolioRoute
   "/assistant/settings": typeof ProtectedAssistantSettingsRoute
+  "/backtests/$backtestId": typeof ProtectedBacktestsBacktestIdRoute
+  "/backtests/compare": typeof ProtectedBacktestsCompareRoute
+  "/backtests/new": typeof ProtectedBacktestsNewRoute
   "/bots/new": typeof ProtectedBotsNewRoute
   "/journal/new": typeof ProtectedJournalNewRoute
   "/assistant": typeof ProtectedAssistantIndexRoute
+  "/backtests": typeof ProtectedBacktestsIndexRoute
   "/bots": typeof ProtectedBotsIndexRoute
   "/journal": typeof ProtectedJournalIndexRoute
   "/bots/$botId/edit": typeof ProtectedBotsBotIdEditRoute
@@ -171,9 +205,13 @@ export interface FileRoutesById {
   "/_protected/exchange-accounts": typeof ProtectedExchangeAccountsRoute
   "/_protected/portfolio": typeof ProtectedPortfolioRoute
   "/_protected/assistant/settings": typeof ProtectedAssistantSettingsRoute
+  "/_protected/backtests/$backtestId": typeof ProtectedBacktestsBacktestIdRoute
+  "/_protected/backtests/compare": typeof ProtectedBacktestsCompareRoute
+  "/_protected/backtests/new": typeof ProtectedBacktestsNewRoute
   "/_protected/bots/new": typeof ProtectedBotsNewRoute
   "/_protected/journal/new": typeof ProtectedJournalNewRoute
   "/_protected/assistant/": typeof ProtectedAssistantIndexRoute
+  "/_protected/backtests/": typeof ProtectedBacktestsIndexRoute
   "/_protected/bots/": typeof ProtectedBotsIndexRoute
   "/_protected/journal/": typeof ProtectedJournalIndexRoute
   "/_protected/bots/$botId/edit": typeof ProtectedBotsBotIdEditRoute
@@ -192,9 +230,13 @@ export interface FileRouteTypes {
     | "/exchange-accounts"
     | "/portfolio"
     | "/assistant/settings"
+    | "/backtests/$backtestId"
+    | "/backtests/compare"
+    | "/backtests/new"
     | "/bots/new"
     | "/journal/new"
     | "/assistant/"
+    | "/backtests/"
     | "/bots/"
     | "/journal/"
     | "/bots/$botId/edit"
@@ -211,9 +253,13 @@ export interface FileRouteTypes {
     | "/exchange-accounts"
     | "/portfolio"
     | "/assistant/settings"
+    | "/backtests/$backtestId"
+    | "/backtests/compare"
+    | "/backtests/new"
     | "/bots/new"
     | "/journal/new"
     | "/assistant"
+    | "/backtests"
     | "/bots"
     | "/journal"
     | "/bots/$botId/edit"
@@ -231,9 +277,13 @@ export interface FileRouteTypes {
     | "/_protected/exchange-accounts"
     | "/_protected/portfolio"
     | "/_protected/assistant/settings"
+    | "/_protected/backtests/$backtestId"
+    | "/_protected/backtests/compare"
+    | "/_protected/backtests/new"
     | "/_protected/bots/new"
     | "/_protected/journal/new"
     | "/_protected/assistant/"
+    | "/_protected/backtests/"
     | "/_protected/bots/"
     | "/_protected/journal/"
     | "/_protected/bots/$botId/edit"
@@ -314,6 +364,34 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProtectedAssistantSettingsRouteImport
       parentRoute: typeof ProtectedRoute
     }
+    "/_protected/backtests/": {
+      id: "/_protected/backtests/"
+      path: "/backtests"
+      fullPath: "/backtests/"
+      preLoaderRoute: typeof ProtectedBacktestsIndexRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/backtests/$backtestId": {
+      id: "/_protected/backtests/$backtestId"
+      path: "/backtests/$backtestId"
+      fullPath: "/backtests/$backtestId"
+      preLoaderRoute: typeof ProtectedBacktestsBacktestIdRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/backtests/compare": {
+      id: "/_protected/backtests/compare"
+      path: "/backtests/compare"
+      fullPath: "/backtests/compare"
+      preLoaderRoute: typeof ProtectedBacktestsCompareRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/backtests/new": {
+      id: "/_protected/backtests/new"
+      path: "/backtests/new"
+      fullPath: "/backtests/new"
+      preLoaderRoute: typeof ProtectedBacktestsNewRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
     "/_protected/bots/": {
       id: "/_protected/bots/"
       path: "/bots"
@@ -386,9 +464,13 @@ interface ProtectedRouteChildren {
   ProtectedExchangeAccountsRoute: typeof ProtectedExchangeAccountsRoute
   ProtectedPortfolioRoute: typeof ProtectedPortfolioRoute
   ProtectedAssistantSettingsRoute: typeof ProtectedAssistantSettingsRoute
+  ProtectedBacktestsBacktestIdRoute: typeof ProtectedBacktestsBacktestIdRoute
+  ProtectedBacktestsCompareRoute: typeof ProtectedBacktestsCompareRoute
+  ProtectedBacktestsNewRoute: typeof ProtectedBacktestsNewRoute
   ProtectedBotsNewRoute: typeof ProtectedBotsNewRoute
   ProtectedJournalNewRoute: typeof ProtectedJournalNewRoute
   ProtectedAssistantIndexRoute: typeof ProtectedAssistantIndexRoute
+  ProtectedBacktestsIndexRoute: typeof ProtectedBacktestsIndexRoute
   ProtectedBotsIndexRoute: typeof ProtectedBotsIndexRoute
   ProtectedJournalIndexRoute: typeof ProtectedJournalIndexRoute
   ProtectedBotsBotIdEditRoute: typeof ProtectedBotsBotIdEditRoute
@@ -404,9 +486,13 @@ const ProtectedRouteChildren: ProtectedRouteChildren = {
   ProtectedExchangeAccountsRoute: ProtectedExchangeAccountsRoute,
   ProtectedPortfolioRoute: ProtectedPortfolioRoute,
   ProtectedAssistantSettingsRoute: ProtectedAssistantSettingsRoute,
+  ProtectedBacktestsBacktestIdRoute: ProtectedBacktestsBacktestIdRoute,
+  ProtectedBacktestsCompareRoute: ProtectedBacktestsCompareRoute,
+  ProtectedBacktestsNewRoute: ProtectedBacktestsNewRoute,
   ProtectedBotsNewRoute: ProtectedBotsNewRoute,
   ProtectedJournalNewRoute: ProtectedJournalNewRoute,
   ProtectedAssistantIndexRoute: ProtectedAssistantIndexRoute,
+  ProtectedBacktestsIndexRoute: ProtectedBacktestsIndexRoute,
   ProtectedBotsIndexRoute: ProtectedBotsIndexRoute,
   ProtectedJournalIndexRoute: ProtectedJournalIndexRoute,
   ProtectedBotsBotIdEditRoute: ProtectedBotsBotIdEditRoute,

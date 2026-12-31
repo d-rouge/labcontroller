@@ -603,6 +603,145 @@ paths:
         '502': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/backtests:
+    get:
+      operationId: listBacktests
+      summary: List the backtests of the signed-in account
+      description: Newest first. Returns only backtests of the caller, whatever their role.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - name: before
+          in: query
+          description: The next value of the previous page.
+          schema: {$ref: '#/components/schemas/ResourceId'}
+      responses:
+        '200':
+          description: One page of backtests.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BacktestPage'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: createBacktest
+      summary: Add a backtest to the queue
+      description: |
+        Requires the configured browser origin. Accepts at most 16 KiB of JSON.
+        The server assigns the ID and the owner. The bot controller runs the queue, one or two backtests at a time.
+        Not idempotent: repeating the request adds another backtest, so clients must not retry it automatically.
+        Fails with 409 and the code backtest_queue_full when the account has too many unfinished backtests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BacktestSettings'}
+      responses:
+        '201':
+          description: Backtest in the queue.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Backtest'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/backtests/{backtestId}:
+    parameters:
+      - {$ref: '#/components/parameters/BacktestId'}
+    get:
+      operationId: getBacktest
+      summary: Read a backtest of the signed-in account with its progress and summary
+      responses:
+        '200':
+          description: The backtest.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Backtest'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/backtests/{backtestId}/cancel:
+    parameters:
+      - {$ref: '#/components/parameters/BacktestId'}
+    post:
+      operationId: cancelBacktest
+      summary: Stop a backtest and discard its partial results
+      description: Requires the configured browser origin. Fails with 409 and the code backtest_finished when it already ended.
+      responses:
+        '200':
+          description: The cancelled backtest.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Backtest'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/backtests/{backtestId}/report:
+    parameters:
+      - {$ref: '#/components/parameters/BacktestId'}
+    get:
+      operationId: getBacktestReport
+      summary: Read the equity curve and the assumptions of a completed backtest
+      description: Fails with 409 and the code backtest_not_completed in any other state.
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BacktestReport'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/backtests/{backtestId}/trades:
+    parameters:
+      - {$ref: '#/components/parameters/BacktestId'}
+    get:
+      operationId: listBacktestTrades
+      summary: List the simulated trades of a completed backtest
+      description: Newest first. Fails with 409 and the code backtest_not_completed in any other state.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - name: before
+          in: query
+          description: The next value of the previous page.
+          schema: {type: integer, minimum: 1, maximum: 2147483647}
+      responses:
+        '200':
+          description: One page of trades.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BotTradePage'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
   /api/assistant:
     get:
       operationId: getAssistant
@@ -932,6 +1071,11 @@ components:
       schema: {$ref: '#/components/schemas/ResourceId'}
     BotId:
       name: botId
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ResourceId'}
+    BacktestId:
+      name: backtestId
       in: path
       required: true
       schema: {$ref: '#/components/schemas/ResourceId'}
@@ -1668,6 +1812,142 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/Market'}
+    RegimeRouterStrategy:
+      type: object
+      additionalProperties: false
+      required: [kind, stopScale]
+      description: |
+        Chooses between trend following and mean reversion from the market regime. It exists only for backtests: no bot can run it.
+      properties:
+        kind: {type: string, enum: [regimeRouter]}
+        stopScale:
+          type: number
+          format: double
+          minimum: 0.1
+          maximum: 10
+          description: Multiplies the stop distance that the strategy computes.
+    BacktestStrategy:
+      oneOf:
+        - {$ref: '#/components/schemas/EmaAtrStrategy'}
+        - {$ref: '#/components/schemas/RegimeRouterStrategy'}
+      discriminator:
+        propertyName: kind
+        mapping:
+          emaAtrPullback: '#/components/schemas/EmaAtrStrategy'
+          regimeRouter: '#/components/schemas/RegimeRouterStrategy'
+    BacktestSettings:
+      type: object
+      additionalProperties: false
+      required: [name, market, capitalUsd, strategy, risk, from, to]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[^\x00-\x20\x7F]([^\x00-\x1F\x7F]*[^\x00-\x20\x7F])?$'
+        market:
+          type: string
+          pattern: '^[A-Za-z0-9]{1,20}$'
+          description: One of the markets that listMarkets returns.
+        capitalUsd:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$'
+          description: Starting capital in US dollars as a decimal string greater than zero.
+        strategy: {$ref: '#/components/schemas/BacktestStrategy'}
+        risk: {$ref: '#/components/schemas/BotRisk'}
+        from: {type: string, format: date, description: First simulated day in UTC.}
+        to: {type: string, format: date, description: 'Last simulated day in UTC, included. Yesterday at the latest, and at most 366 days in all.'}
+    BacktestState:
+      type: string
+      enum: [queued, preparing, running, completed, failed, cancelled]
+      description: While preparing, the controller downloads the market history that it does not have yet.
+    BacktestError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: {type: string, description: 'no_history, venue_unavailable, data_unusable, out_of_memory, engine_failed or worker_lost.'}
+        message: {type: string, description: 'Technical detail in English.'}
+    BacktestSummary:
+      type: object
+      additionalProperties: false
+      required: [capitalUsd, finalEquityUsd, netPnlUsd, netReturn, maxDrawdown, exposure, closedTrades, winningTrades, feesUsd, fundingUsd, openAtEnd]
+      description: Results are net of fees and funding. Returns and shares are fractions, for example 0.05 for 5%.
+      properties:
+        capitalUsd: {$ref: '#/components/schemas/Amount'}
+        finalEquityUsd: {$ref: '#/components/schemas/Amount'}
+        netPnlUsd: {$ref: '#/components/schemas/Amount'}
+        netReturn: {type: number, format: double}
+        marketReturn: {type: number, format: double, description: Change of the market price in the same period.}
+        maxDrawdown: {type: number, format: double, minimum: 0, description: Largest fall from the highest equity.}
+        exposure: {type: number, format: double, minimum: 0, description: Share of the time with an open position.}
+        closedTrades: {type: integer, minimum: 0}
+        winningTrades: {type: integer, minimum: 0}
+        winRate: {type: number, format: double, description: Absent without closed trades.}
+        profitFactor: {type: number, format: double, minimum: 0, description: Winning sum divided by losing sum. Absent without losing trades.}
+        expectancyR: {type: number, format: double, description: Mean result of a closed trade in multiples of its initial risk.}
+        feesUsd: {$ref: '#/components/schemas/Amount'}
+        fundingUsd: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Paid. A negative amount was received.}
+        openAtEnd: {type: boolean, description: 'A position was still open at the end, valued at the market price.'}
+    Backtest:
+      type: object
+      additionalProperties: false
+      required: [backtestId, settings, state, createdAt]
+      properties:
+        backtestId: {$ref: '#/components/schemas/ResourceId'}
+        settings: {$ref: '#/components/schemas/BacktestSettings'}
+        state: {$ref: '#/components/schemas/BacktestState'}
+        progress: {type: number, format: double, minimum: 0, maximum: 1, description: 'Part done of the current state, only while preparing or running.'}
+        createdAt: {type: string, format: date-time}
+        startedAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time}
+        error: {$ref: '#/components/schemas/BacktestError'}
+        summary: {$ref: '#/components/schemas/BacktestSummary'}
+    BacktestPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/Backtest'}
+        next: {$ref: '#/components/schemas/ResourceId'}
+    BacktestPoint:
+      type: object
+      additionalProperties: false
+      required: [at, equityUsd, drawdown]
+      properties:
+        at: {type: string, format: date-time}
+        equityUsd: {$ref: '#/components/schemas/Amount'}
+        drawdown: {type: number, format: double, minimum: 0}
+    BacktestAssumptions:
+      type: object
+      additionalProperties: false
+      required: [source, feeBps, slippageBps, spreadBps, fundingComplete]
+      description: Costs are in basis points, hundredths of a percent.
+      properties:
+        source: {type: string, description: Venue of the market history.}
+        feeBps: {type: number, format: double}
+        slippageBps: {type: number, format: double}
+        spreadBps: {type: number, format: double}
+        fundingComplete: {type: boolean}
+    BacktestReport:
+      type: object
+      additionalProperties: false
+      required: [curve, decisions, assumptions, engineVersion, datasetHash, experimentHash, resultHash]
+      properties:
+        curve:
+          type: array
+          maxItems: 500
+          description: Equity over time, oldest first. The highest and lowest values are always kept.
+          items: {$ref: '#/components/schemas/BacktestPoint'}
+        decisions: {type: integer, minimum: 0, description: Candles that the strategy evaluated.}
+        assumptions: {$ref: '#/components/schemas/BacktestAssumptions'}
+        engineVersion: {type: string}
+        datasetHash: {type: string}
+        experimentHash: {type: string}
+        resultHash: {type: string, description: Equal results have equal hashes. The command line prints the same value.}
     AssistantStatus:
       type: object
       additionalProperties: false
@@ -1772,6 +2052,8 @@ components:
         period: {$ref: '#/components/schemas/AnalysisPeriod'}
         botId: {$ref: '#/components/schemas/ResourceId'}
         botName: {type: string}
+        backtestId: {$ref: '#/components/schemas/ResourceId'}
+        backtestName: {type: string}
         entryId: {$ref: '#/components/schemas/ResourceId'}
         entryTitle: {type: string}
         text: {type: string}
@@ -1780,7 +2062,7 @@ components:
         to: {type: string, format: date}
     AssistantSourceKind:
       type: string
-      enum: [portfolio, analysis, bots, trades, journal, journalEntry]
+      enum: [portfolio, analysis, bots, trades, backtests, backtestTrades, journal, journalEntry]
     Problem:
       type: object
       additionalProperties: false

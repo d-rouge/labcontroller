@@ -83,7 +83,13 @@ func TestAssistantReadsOnlyWhatBelongsToTheUser(t *testing.T) {
 	entry := decode[contract.JournalEntry](t, h.send("POST", "/api/journal/entries", noteJSON, operator), 201)
 
 	id := path.Base(bot)
+	backtest := h.newBacktest(t, strings.Replace(backtestJSON, `"name":"`, `"name":"Riservato `, 1), operator)
+	// The stand-in completes it after a few readings.
+	for range 4 {
+		decode[contract.Backtest](t, h.send("GET", backtest, "", operator), 200)
+	}
 	calls := []assistanttest.Item{
+		assistanttest.Call("backtest_trades", `{"backtestId":"`+path.Base(backtest)+`"}`),
 		assistanttest.Call("trades", `{"botId":"`+id+`"}`),
 		assistanttest.Call("analysis", `{"mode":"paper","period":"all","botId":"`+id+`"}`),
 		assistanttest.Call("journal_note", `{"entryId":"`+entry.Id+`"}`),
@@ -93,25 +99,26 @@ func TestAssistantReadsOnlyWhatBelongsToTheUser(t *testing.T) {
 		assistanttest.Call("portfolio", `{"ownerId":"`+id+`"}`),
 		assistanttest.Call("stop", `{"botId":"`+id+`"}`),
 		assistanttest.Call("bots", `{}`),
+		assistanttest.Call("backtests", `{}`),
 		assistanttest.Call("journal", `{"botId":"`+id+`"}`),
 		assistanttest.Call("portfolio", `{}`),
 	}
-	const refused = 8
+	const refused = 9
 	h.helper.Script(func(_ *http.Request, request assistanttest.Request) assistanttest.Reply {
 		if len(request.Input) == 1 {
 			return assistanttest.Calls(calls...)
 		}
-		return assistanttest.Says("Letto [1] [2] [3] e [4].")
+		return assistanttest.Says("Letto [1] [2] [3] e [9].")
 	})
 	question := strings.Replace(questionJSON, "false", "true", 1)
 	for name, other := range map[string]*http.Cookie{"user": h.login(t, "analyst"), "admin": h.admin(t)} {
 		h.configure(t, "openai", "gpt-test", other)
 		before := len(h.helper.Requests())
 		answer := h.ask(t, question, other)
-		if kinds(answer.Sources) != "bots,journal,portfolio" && kinds(answer.Sources) != "bots,portfolio" {
+		if kinds(answer.Sources) != "bots,backtests,journal,portfolio" && kinds(answer.Sources) != "bots,backtests,portfolio" {
 			t.Errorf("%s read %s", name, kinds(answer.Sources))
 		}
-		if strings.Contains(answer.Answer, "[4]") {
+		if strings.Contains(answer.Answer, "[9]") {
 			t.Errorf("%s got a reference to a source that does not exist: %s", name, answer.Answer)
 		}
 		request := h.helper.Requests()[before+1]
@@ -126,8 +133,9 @@ func TestAssistantReadsOnlyWhatBelongsToTheUser(t *testing.T) {
 	}
 
 	// The same calls work for the owner, and still change nothing.
-	if answer := h.ask(t, question, operator); kinds(answer.Sources) != "trades,analysis,journalEntry,bots,journal,portfolio" ||
-		!strings.HasPrefix(*answer.Sources[0].BotName, "Riservato") || *answer.Sources[2].EntryTitle != "Ingresso anticipato" {
+	if answer := h.ask(t, question, operator); kinds(answer.Sources) != "backtestTrades,trades,analysis,journalEntry,bots,backtests,journal,portfolio" ||
+		!strings.HasPrefix(*answer.Sources[1].BotName, "Riservato") ||
+		!strings.HasPrefix(*answer.Sources[0].BacktestName, "Riservato") || *answer.Sources[3].EntryTitle != "Ingresso anticipato" {
 		t.Errorf("the owner read %+v", answer.Sources)
 	}
 	if run := decode[contract.BotRun](t, h.send("GET", bot+"/run", "", operator), 200); run.State != contract.BotRunStateRunning {

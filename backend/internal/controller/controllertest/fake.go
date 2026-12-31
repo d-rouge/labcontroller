@@ -20,6 +20,8 @@ type Fake struct {
 	accounts []*account
 	// paperOnly refuses exchange accounts and bots, like a controller without their secrets.
 	paperOnly bool
+	// backtests holds the oldest first.
+	backtests []*backtest
 	// silent makes running bots look stuck.
 	silent bool
 	// unreadable names the bots whose saved results are damaged.
@@ -91,6 +93,7 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 	mux.HandleFunc("POST /v1/owners/{owner}/bots/{bot}/start", f.start)
 	f.serveAccounts(mux)
+	f.serveBacktests(mux)
 	owned := func(pattern string, handle func(http.ResponseWriter, *http.Request, *bot)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			b := f.bots[r.PathValue("bot")]
@@ -244,13 +247,15 @@ func history(b *bot) []object {
 	}
 }
 
-func trades(w http.ResponseWriter, r *http.Request, b *bot) {
+func trades(w http.ResponseWriter, r *http.Request, b *bot) { pageOf(w, r, history(b)) }
+
+// pageOf answers with some of the trades in all, newest first.
+func pageOf(w http.ResponseWriter, r *http.Request, all []object) {
 	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
 	if err != nil {
 		refuse(w, http.StatusBadRequest, "invalid_page")
 		return
 	}
-	all := history(b)
 	if before, err := strconv.Atoi(r.URL.Query().Get("before")); err == nil {
 		all = all[min(len(all), max(0, len(all)-before+1)):]
 	}

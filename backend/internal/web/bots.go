@@ -62,26 +62,16 @@ func (s *api) UpdateBot(ctx context.Context, req contract.UpdateBotRequestObject
 }
 
 func botSettings(in contract.BotSettings) (bots.Settings, error) {
-	// The contract fixes the decimal format, so an amount without a nonzero digit is zero.
-	if !strings.ContainsAny(in.CapitalUsd, "123456789") {
-		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_capital"}
+	if err := checkCapital(in.CapitalUsd); err != nil {
+		return bots.Settings{}, err
 	}
-	strategy := bots.Strategy{
-		Kind:           string(in.Strategy.Kind),
-		EntryTimeframe: string(in.Strategy.EntryTimeframe), TrendTimeframe: string(in.Strategy.TrendTimeframe),
-		FastPeriod: in.Strategy.FastPeriod, SlowPeriod: in.Strategy.SlowPeriod,
-		SignalPeriod: in.Strategy.SignalPeriod, ATRPeriod: in.Strategy.AtrPeriod,
-		StopATRMultiple: in.Strategy.StopAtrMultiple, TakeProfitR: in.Strategy.TakeProfitR,
+	strategy, err := emaAtrStrategy(in.Strategy)
+	if err != nil {
+		return bots.Settings{}, err
 	}
-	if err := strategy.Validate(); err != nil {
-		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_strategy"}
-	}
-	risk := bots.Risk{
-		RiskPerTrade: in.Risk.RiskPerTrade, MaxDailyLoss: in.Risk.MaxDailyLoss, MaxDrawdown: in.Risk.MaxDrawdown,
-		MaxDailyTrades: in.Risk.MaxDailyTrades, Leverage: in.Risk.Leverage,
-	}
-	if err := risk.Validate(); err != nil {
-		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_risk"}
+	risk, err := botRisk(in.Risk)
+	if err != nil {
+		return bots.Settings{}, err
 	}
 	settings := bots.Settings{
 		Name: in.Name, Mode: string(in.Mode), Market: in.Market, CapitalUSD: in.CapitalUsd, Strategy: strategy, Risk: risk,
@@ -93,6 +83,39 @@ func botSettings(in contract.BotSettings) (bots.Settings, error) {
 		return bots.Settings{}, apiError{http.StatusBadRequest, "invalid_exchange"}
 	}
 	return settings, nil
+}
+
+func checkCapital(amount string) error {
+	// The contract fixes the decimal format, so an amount without a nonzero digit is zero.
+	if !strings.ContainsAny(amount, "123456789") {
+		return apiError{http.StatusBadRequest, "invalid_capital"}
+	}
+	return nil
+}
+
+func emaAtrStrategy(in contract.EmaAtrStrategy) (bots.Strategy, error) {
+	strategy := bots.Strategy{
+		Kind:           string(in.Kind),
+		EntryTimeframe: string(in.EntryTimeframe), TrendTimeframe: string(in.TrendTimeframe),
+		FastPeriod: in.FastPeriod, SlowPeriod: in.SlowPeriod,
+		SignalPeriod: in.SignalPeriod, ATRPeriod: in.AtrPeriod,
+		StopATRMultiple: in.StopAtrMultiple, TakeProfitR: in.TakeProfitR,
+	}
+	if err := strategy.Validate(); err != nil {
+		return bots.Strategy{}, apiError{http.StatusBadRequest, "invalid_strategy"}
+	}
+	return strategy, nil
+}
+
+func botRisk(in contract.BotRisk) (bots.Risk, error) {
+	risk := bots.Risk{
+		RiskPerTrade: in.RiskPerTrade, MaxDailyLoss: in.MaxDailyLoss, MaxDrawdown: in.MaxDrawdown,
+		MaxDailyTrades: in.MaxDailyTrades, Leverage: in.Leverage,
+	}
+	if err := risk.Validate(); err != nil {
+		return bots.Risk{}, apiError{http.StatusBadRequest, "invalid_risk"}
+	}
+	return risk, nil
 }
 
 func botResponse(b bots.Bot) contract.Bot {

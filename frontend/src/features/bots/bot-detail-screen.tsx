@@ -8,11 +8,12 @@ import { cn } from "@/lib/utils"
 import { findAccount } from "@/features/exchange/model"
 import { exchangeAccountsQuery } from "@/features/exchange/queries"
 import { Facts, type Fact } from "./facts"
-import { formatDateTime, formatNumber, formatPercent, formatUsd } from "./format"
+import { formatDateTime, formatUsd } from "./format"
 import { LoadFailure, Loading } from "./load-status"
 import { botQuery } from "./queries"
 import { ResultsPanel } from "./results-panel"
 import { RunPanel } from "./run-panel"
+import { emaAtrFacts, riskFacts } from "./settings-facts"
 
 export function BotDetailScreen({ scope, botId, before }: { scope: string; botId: string; before?: number }) {
   const { data, error, refetch } = useQuery(botQuery(scope, botId))
@@ -58,25 +59,11 @@ function BotDetail({ scope, bot, before }: { scope: string; bot: Bot; before?: n
           ...(settings.exchange ? exchangeFacts(settings.exchange, accounts) : []),
           ["Capitale", formatUsd(settings.capitalUsd)],
         ]} />
-        <Facts title="Strategia EMA/ATR" rows={[
-          ["Periodo di ingresso", strategy.entryTimeframe],
-          ["Periodo del trend", strategy.trendTimeframe],
-          ["Media veloce", formatNumber(strategy.fastPeriod)],
-          ["Media lenta", formatNumber(strategy.slowPeriod)],
-          ["Media del segnale", formatNumber(strategy.signalPeriod)],
-          ["ATR", formatNumber(strategy.atrPeriod)],
-          ["Stop", `${formatNumber(strategy.stopAtrMultiple)} × ATR`],
-          ["Obiettivo", strategy.takeProfitR === undefined ? "Nessuno" : `${formatNumber(strategy.takeProfitR)} × rischio`],
-        ]} />
-        <Facts title="Limiti di rischio" rows={[
-          ["Rischio per operazione", formatPercent(risk.riskPerTrade)],
-          ["Perdita massima giornaliera", formatPercent(risk.maxDailyLoss)],
-          ["Drawdown massimo", formatPercent(risk.maxDrawdown)],
-          ["Operazioni al giorno", formatNumber(risk.maxDailyTrades)],
-          ["Leva", `${formatNumber(risk.leverage)}×`],
-        ]} />
+        <Facts title="Strategia EMA/ATR" rows={emaAtrFacts(strategy)} />
+        <Facts title="Limiti di rischio" rows={riskFacts(risk)} />
       </div>
       <div className="mt-10 flex flex-wrap gap-x-6 gap-y-3">
+        <Link to="/backtests/new" search={{ botId: id }} className="underline underline-offset-4">Prova questa configurazione in un backtest</Link>
         <Link to="/analysis" search={{ mode: settings.mode, period: "all", botId: id }} className="underline underline-offset-4">Analisi di questo bot</Link>
         <Link to="/journal" search={{ botId: id }} className="underline underline-offset-4">Note del journal su questo bot</Link>
       </div>

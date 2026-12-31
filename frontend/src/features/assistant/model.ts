@@ -48,13 +48,15 @@ export const citesSources = (answer: AssistantAnswer) =>
   answerBlocks(answer).some(({ lines }) => lines.some((parts) => parts.some((part) => "source" in part)))
 
 /** Says what was read, with its filters. */
-export function sourceLabel({ kind, mode, period, botName, entryTitle, text, tag, from, to }: AssistantSource) {
+export function sourceLabel({ kind, mode, period, botName, entryTitle, backtestName, text, tag, from, to }: AssistantSource) {
   const about = botName && `bot ${botName}`
   const details: Record<AssistantSource["kind"], (string | undefined | false)[]> = {
     portfolio: ["Portafoglio"],
     analysis: ["Analisi", mode && modes[mode].label.toLowerCase(), period && periods[period].toLowerCase(), about],
     bots: ["Configurazione dei bot"],
     trades: ["Operazioni", about],
+    backtests: ["Backtest"],
+    backtestTrades: ["Operazioni simulate", backtestName && `backtest ${backtestName}`],
     journal: ["Note del journal", text && `testo “${text}”`, tag && `etichetta ${tag}`, from && `dal ${formatDay(from)}`, to && `al ${formatDay(to)}`, about],
     journalEntry: ["Nota del journal", entryTitle],
   }

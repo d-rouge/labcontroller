@@ -51,11 +51,18 @@ func New(address, token string) (*Client, error) {
 }
 
 // BotPath is the path of a bot, or of the bots of an owner when no other segment follows.
-func BotPath(ownerID string, segments ...string) string { return ownerPath(ownerID, "bots", segments) }
+func BotPath(ownerID string, segments ...string) string {
+	return ownerPath(ownerID, "bots", segments)
+}
 
 // AccountPath is the path of an exchange account, or of the accounts of an owner when no other segment follows.
 func AccountPath(ownerID string, segments ...string) string {
 	return ownerPath(ownerID, "accounts", segments)
+}
+
+// BacktestPath is the path of a backtest, or of the backtests of an owner when no other segment follows.
+func BacktestPath(ownerID string, segments ...string) string {
+	return ownerPath(ownerID, "backtests", segments)
 }
 
 func ownerPath(ownerID, collection string, segments []string) string {
@@ -80,6 +87,11 @@ func (c *Client) Post(ctx context.Context, target string, body, out any) error {
 func (c *Client) Delete(ctx context.Context, target string) error {
 	var nothing struct{}
 	return c.call(ctx, http.MethodDelete, target, nil, &nothing)
+}
+
+// Put creates the resource at target. Repeating the same request is harmless.
+func (c *Client) Put(ctx context.Context, target string, body, out any) error {
+	return c.call(ctx, http.MethodPut, target, body, out)
 }
 
 func (c *Client) call(ctx context.Context, method, target string, body, out any) error {

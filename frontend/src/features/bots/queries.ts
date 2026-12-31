@@ -30,7 +30,7 @@ export function saveBot(settings: BotSettings, saved: { id: string; revision: nu
     : createBot({ body: settings, signal }), zBot, signal)
 }
 
-export const marketsQuery = (scope: string, mode: BotMode) => queryOptions({
+export const marketsQuery = (scope: string, mode: BotMode = "paper") => queryOptions({
   queryKey: [...key(scope), "markets", mode],
   queryFn: ({ signal }) => request(listMarkets({ query: { mode }, signal }), zMarketList, signal),
   staleTime: 60_000,

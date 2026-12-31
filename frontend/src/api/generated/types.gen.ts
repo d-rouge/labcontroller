@@ -638,6 +638,166 @@ export type MarketList = {
     items: Array<Market>;
 };
 
+/**
+ * Chooses between trend following and mean reversion from the market regime. It exists only for backtests: no bot can run it.
+ *
+ */
+export type RegimeRouterStrategy = {
+    kind: 'regimeRouter';
+    /**
+     * Multiplies the stop distance that the strategy computes.
+     */
+    stopScale: number;
+};
+
+export type BacktestStrategy = ({
+    kind: 'emaAtrPullback';
+} & EmaAtrStrategy) | ({
+    kind: 'regimeRouter';
+} & RegimeRouterStrategy);
+
+export type BacktestSettings = {
+    name: string;
+    /**
+     * One of the markets that listMarkets returns.
+     */
+    market: string;
+    /**
+     * Starting capital in US dollars as a decimal string greater than zero.
+     */
+    capitalUsd: string;
+    strategy: BacktestStrategy;
+    risk: BotRisk;
+    /**
+     * First simulated day in UTC.
+     */
+    from: string;
+    /**
+     * Last simulated day in UTC, included. Yesterday at the latest, and at most 366 days in all.
+     */
+    to: string;
+};
+
+/**
+ * While preparing, the controller downloads the market history that it does not have yet.
+ */
+export type BacktestState = 'queued' | 'preparing' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+export type BacktestError = {
+    /**
+     * no_history, venue_unavailable, data_unusable, out_of_memory, engine_failed or worker_lost.
+     */
+    code: string;
+    /**
+     * Technical detail in English.
+     */
+    message: string;
+};
+
+/**
+ * Results are net of fees and funding. Returns and shares are fractions, for example 0.05 for 5%.
+ */
+export type BacktestSummary = {
+    capitalUsd: Amount;
+    finalEquityUsd: Amount;
+    netPnlUsd: Amount;
+    netReturn: number;
+    /**
+     * Change of the market price in the same period.
+     */
+    marketReturn?: number;
+    /**
+     * Largest fall from the highest equity.
+     */
+    maxDrawdown: number;
+    /**
+     * Share of the time with an open position.
+     */
+    exposure: number;
+    closedTrades: number;
+    winningTrades: number;
+    /**
+     * Absent without closed trades.
+     */
+    winRate?: number;
+    /**
+     * Winning sum divided by losing sum. Absent without losing trades.
+     */
+    profitFactor?: number;
+    /**
+     * Mean result of a closed trade in multiples of its initial risk.
+     */
+    expectancyR?: number;
+    feesUsd: Amount;
+    /**
+     * Paid. A negative amount was received.
+     */
+    fundingUsd: Amount;
+    /**
+     * A position was still open at the end, valued at the market price.
+     */
+    openAtEnd: boolean;
+};
+
+export type Backtest = {
+    backtestId: ResourceId;
+    settings: BacktestSettings;
+    state: BacktestState;
+    /**
+     * Part done of the current state, only while preparing or running.
+     */
+    progress?: number;
+    createdAt: string;
+    startedAt?: string;
+    finishedAt?: string;
+    error?: BacktestError;
+    summary?: BacktestSummary;
+};
+
+export type BacktestPage = {
+    items: Array<Backtest>;
+    next?: ResourceId;
+};
+
+export type BacktestPoint = {
+    at: string;
+    equityUsd: Amount;
+    drawdown: number;
+};
+
+/**
+ * Costs are in basis points, hundredths of a percent.
+ */
+export type BacktestAssumptions = {
+    /**
+     * Venue of the market history.
+     */
+    source: string;
+    feeBps: number;
+    slippageBps: number;
+    spreadBps: number;
+    fundingComplete: boolean;
+};
+
+export type BacktestReport = {
+    /**
+     * Equity over time, oldest first. The highest and lowest values are always kept.
+     */
+    curve: Array<BacktestPoint>;
+    /**
+     * Candles that the strategy evaluated.
+     */
+    decisions: number;
+    assumptions: BacktestAssumptions;
+    engineVersion: string;
+    datasetHash: string;
+    experimentHash: string;
+    /**
+     * Equal results have equal hashes. The command line prints the same value.
+     */
+    resultHash: string;
+};
+
 export type AssistantStatus = {
     /**
      * False until the account has an AI service with a usable key. The other fields are then absent.
@@ -741,6 +901,8 @@ export type AssistantSource = {
     period?: AnalysisPeriod;
     botId?: ResourceId;
     botName?: string;
+    backtestId?: ResourceId;
+    backtestName?: string;
     entryId?: ResourceId;
     entryTitle?: string;
     text?: string;
@@ -749,7 +911,7 @@ export type AssistantSource = {
     to?: string;
 };
 
-export type AssistantSourceKind = 'portfolio' | 'analysis' | 'bots' | 'trades' | 'journal' | 'journalEntry';
+export type AssistantSourceKind = 'portfolio' | 'analysis' | 'bots' | 'trades' | 'backtests' | 'backtestTrades' | 'journal' | 'journalEntry';
 
 export type Problem = {
     type: string;
@@ -805,6 +967,8 @@ export type Limit = number;
 export type After = ResourceId;
 
 export type BotId = ResourceId;
+
+export type BacktestId = ResourceId;
 
 export type TradeId2 = TradeId;
 
@@ -2199,6 +2363,342 @@ export type GetAnalysisResponses = {
 };
 
 export type GetAnalysisResponse = GetAnalysisResponses[keyof GetAnalysisResponses];
+
+export type ListBacktestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Maximum number of items to return.
+         */
+        limit?: number;
+        /**
+         * The next value of the previous page.
+         */
+        before?: ResourceId;
+    };
+    url: '/api/backtests';
+};
+
+export type ListBacktestsErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ListBacktestsError = ListBacktestsErrors[keyof ListBacktestsErrors];
+
+export type ListBacktestsResponses = {
+    /**
+     * One page of backtests.
+     */
+    200: BacktestPage;
+};
+
+export type ListBacktestsResponse = ListBacktestsResponses[keyof ListBacktestsResponses];
+
+export type CreateBacktestData = {
+    body: BacktestSettings;
+    path?: never;
+    query?: never;
+    url: '/api/backtests';
+};
+
+export type CreateBacktestErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    415: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type CreateBacktestError = CreateBacktestErrors[keyof CreateBacktestErrors];
+
+export type CreateBacktestResponses = {
+    /**
+     * Backtest in the queue.
+     */
+    201: Backtest;
+};
+
+export type CreateBacktestResponse = CreateBacktestResponses[keyof CreateBacktestResponses];
+
+export type GetBacktestData = {
+    body?: never;
+    path: {
+        backtestId: ResourceId;
+    };
+    query?: never;
+    url: '/api/backtests/{backtestId}';
+};
+
+export type GetBacktestErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetBacktestError = GetBacktestErrors[keyof GetBacktestErrors];
+
+export type GetBacktestResponses = {
+    /**
+     * The backtest.
+     */
+    200: Backtest;
+};
+
+export type GetBacktestResponse = GetBacktestResponses[keyof GetBacktestResponses];
+
+export type CancelBacktestData = {
+    body?: never;
+    path: {
+        backtestId: ResourceId;
+    };
+    query?: never;
+    url: '/api/backtests/{backtestId}/cancel';
+};
+
+export type CancelBacktestErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type CancelBacktestError = CancelBacktestErrors[keyof CancelBacktestErrors];
+
+export type CancelBacktestResponses = {
+    /**
+     * The cancelled backtest.
+     */
+    200: Backtest;
+};
+
+export type CancelBacktestResponse = CancelBacktestResponses[keyof CancelBacktestResponses];
+
+export type GetBacktestReportData = {
+    body?: never;
+    path: {
+        backtestId: ResourceId;
+    };
+    query?: never;
+    url: '/api/backtests/{backtestId}/report';
+};
+
+export type GetBacktestReportErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetBacktestReportError = GetBacktestReportErrors[keyof GetBacktestReportErrors];
+
+export type GetBacktestReportResponses = {
+    /**
+     * The report.
+     */
+    200: BacktestReport;
+};
+
+export type GetBacktestReportResponse = GetBacktestReportResponses[keyof GetBacktestReportResponses];
+
+export type ListBacktestTradesData = {
+    body?: never;
+    path: {
+        backtestId: ResourceId;
+    };
+    query?: {
+        /**
+         * Maximum number of items to return.
+         */
+        limit?: number;
+        /**
+         * The next value of the previous page.
+         */
+        before?: number;
+    };
+    url: '/api/backtests/{backtestId}/trades';
+};
+
+export type ListBacktestTradesErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    409: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type ListBacktestTradesError = ListBacktestTradesErrors[keyof ListBacktestTradesErrors];
+
+export type ListBacktestTradesResponses = {
+    /**
+     * One page of trades.
+     */
+    200: BotTradePage;
+};
+
+export type ListBacktestTradesResponse = ListBacktestTradesResponses[keyof ListBacktestTradesResponses];
 
 export type GetAssistantData = {
     body?: never;

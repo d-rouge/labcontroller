@@ -7,6 +7,7 @@ const links = linkOptions([
   { to: "/exchange-accounts", label: "Conti" },
   { to: "/portfolio", label: "Portafoglio" },
   { to: "/analysis", label: "Analisi" },
+  { to: "/backtests", label: "Backtest" },
   { to: "/journal", label: "Journal" },
   { to: "/assistant", label: "Assistente" },
 ])

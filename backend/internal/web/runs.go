@@ -216,11 +216,7 @@ func (s *api) GetBotAudit(ctx context.Context, req contract.GetBotAuditRequestOb
 }
 
 func (s *api) ListBotTrades(ctx context.Context, req contract.ListBotTradesRequestObject) (contract.ListBotTradesResponseObject, error) {
-	size := defaultPageSize
-	if req.Params.Limit != nil {
-		size = *req.Params.Limit
-	}
-	query := url.Values{"limit": {strconv.Itoa(size)}}
+	query := limitQuery(req.Params.Limit)
 	if req.Params.Before != nil {
 		query.Set("before", strconv.Itoa(*req.Params.Before))
 	}
