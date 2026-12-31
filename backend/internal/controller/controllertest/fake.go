@@ -19,9 +19,12 @@ type Fake struct {
 	bots map[string]*bot
 	// silent makes running bots look stuck.
 	silent bool
+	// unreadable names the bots whose saved results are damaged.
+	unreadable map[string]bool
 }
 
 type settings struct {
+	Mode       string `json:"mode"`
 	Market     string `json:"market"`
 	CapitalUSD string `json:"capitalUsd"`
 	Risk       struct {
@@ -39,7 +42,14 @@ type object = map[string]any
 
 var maxLeverage = map[string]int{"BTC": 50, "ETH": 25}
 
-func New() *Fake { return &Fake{bots: map[string]*bot{}} }
+func New() *Fake { return &Fake{bots: map[string]*bot{}, unreadable: map[string]bool{}} }
+
+// BreakLedger makes the results and trades of a bot unreadable.
+func (f *Fake) BreakLedger(botID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unreadable[botID] = true
+}
 
 // SetSilent ages the last sign of activity of every active bot.
 func (f *Fake) SetSilent(silent bool) {
@@ -94,9 +104,18 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, f.view(b))
 		})
 	}
-	owned("GET /v1/owners/{owner}/bots/{bot}/results", func(w http.ResponseWriter, _ *http.Request, b *bot) { answer(w, results(b)) })
-	owned("GET /v1/owners/{owner}/bots/{bot}/trades", func(w http.ResponseWriter, r *http.Request, b *bot) { trades(w, r, b) })
-	owned("GET /v1/owners/{owner}/bots/{bot}/trades/{trade}", func(w http.ResponseWriter, r *http.Request, b *bot) {
+	ledger := func(pattern string, handle func(http.ResponseWriter, *http.Request, *bot)) {
+		owned(pattern, func(w http.ResponseWriter, r *http.Request, b *bot) {
+			if f.unreadable[b.id] {
+				refuse(w, http.StatusInternalServerError, "ledger_unreadable")
+				return
+			}
+			handle(w, r, b)
+		})
+	}
+	ledger("GET /v1/owners/{owner}/bots/{bot}/results", func(w http.ResponseWriter, _ *http.Request, b *bot) { answer(w, results(b)) })
+	ledger("GET /v1/owners/{owner}/bots/{bot}/trades", func(w http.ResponseWriter, r *http.Request, b *bot) { trades(w, r, b) })
+	ledger("GET /v1/owners/{owner}/bots/{bot}/trades/{trade}", func(w http.ResponseWriter, r *http.Request, b *bot) {
 		all := history(b)
 		index := slices.IndexFunc(all, func(trade object) bool { return trade["tradeId"] == r.PathValue("trade") })
 		if index < 0 {
@@ -162,15 +181,20 @@ func results(b *bot) object {
 		"closedTrades": 2, "winningTrades": 1, "fundingPending": false,
 		"position": object{
 			"tradeId": "BTC:3000:long", "direction": "long", "quantity": "0.01", "entryPrice": "60000", "stopPrice": "59000",
-			"targetPrice": "61500", "openedAt": time.UnixMilli(3000).UTC(), "markPrice": "60250",
+			"targetPrice": "61500", "openedAt": openedAt(3), "markPrice": "60250",
 			"markedAt": time.Now().UTC(), "unrealizedPnlUsd": "2.5",
 		},
 	}
 }
 
+// openedAt spaces the trades by ten days, the last one opened yesterday.
+func openedAt(number int) time.Time {
+	return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 10*(number-3)-1)
+}
+
 func history(b *bot) []object {
 	trade := func(number int, id, direction, pnl string, exit any, reason any) object {
-		opened := time.UnixMilli(int64(number) * 1000).UTC()
+		opened := openedAt(number)
 		executions := []object{{
 			"id": id + ":open", "kind": "open", "reason": "SIGNAL", "at": opened, "price": "60000", "quantity": "0.01", "feeUsd": "0.1",
 		}}

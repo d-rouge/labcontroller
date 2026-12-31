@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
+import type { CreateAccountData, CreateAccountErrors, CreateAccountResponses, CreateBotData, CreateBotErrors, CreateBotResponses, CreateJournalEntryData, CreateJournalEntryErrors, CreateJournalEntryResponses, DeleteJournalEntryData, DeleteJournalEntryErrors, DeleteJournalEntryResponses, GetAnalysisData, GetAnalysisErrors, GetAnalysisResponses, GetBotData, GetBotErrors, GetBotResponses, GetBotResultsData, GetBotResultsErrors, GetBotResultsResponses, GetBotRunData, GetBotRunErrors, GetBotRunResponses, GetBotTradeData, GetBotTradeErrors, GetBotTradeResponses, GetJournalEntryData, GetJournalEntryErrors, GetJournalEntryResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetSessionData, GetSessionErrors, GetSessionResponses, ListAccountsData, ListAccountsErrors, ListAccountsResponses, ListBotRunsData, ListBotRunsErrors, ListBotRunsResponses, ListBotsData, ListBotsErrors, ListBotsResponses, ListBotTradesData, ListBotTradesErrors, ListBotTradesResponses, ListJournalEntriesData, ListJournalEntriesErrors, ListJournalEntriesResponses, ListMarketsData, ListMarketsErrors, ListMarketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, PauseBotData, PauseBotErrors, PauseBotResponses, ResumeBotData, ResumeBotErrors, ResumeBotResponses, StartBotData, StartBotErrors, StartBotResponses, StopBotData, StopBotErrors, StopBotResponses, UpdateAccountData, UpdateAccountErrors, UpdateAccountResponses, UpdateBotData, UpdateBotErrors, UpdateBotResponses, UpdateJournalEntryData, UpdateJournalEntryErrors, UpdateJournalEntryResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -299,6 +299,42 @@ export const listMarkets = <ThrowOnError extends boolean = false>(options?: Opti
             type: 'apiKey'
         }],
     url: '/api/markets',
+    ...options
+});
+
+/**
+ * Read capital, positions and results of all the bots owned by the signed-in account
+ *
+ * Amounts of different modes are never added together. Each group covers every bot of its mode, without pages, and its
+ * totals are the exact sums of the results listed in it. Bots that were never started have no results, so they are listed
+ * but not counted. The same holds for a bot whose saved results cannot be read. When the bot controller does not answer,
+ * the request fails: it never returns a partial sum.
+ *
+ */
+export const getPortfolio = <ThrowOnError extends boolean = false>(options?: Options<GetPortfolioData, ThrowOnError>): RequestResult<GetPortfolioResponses, GetPortfolioErrors, ThrowOnError> => (options?.client ?? client).get<GetPortfolioResponses, GetPortfolioErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/portfolio',
+    ...options
+});
+
+/**
+ * Analyse the closed trades of the bots owned by the signed-in account
+ *
+ * Covers one mode at a time. A trade counts on the day it was closed, in UTC. Open trades are left out. Fails with 422 and
+ * the code analysis_too_large when the period holds too many trades to read at once.
+ *
+ */
+export const getAnalysis = <ThrowOnError extends boolean = false>(options: Options<GetAnalysisData, ThrowOnError>): RequestResult<GetAnalysisResponses, GetAnalysisErrors, ThrowOnError> => (options.client ?? client).get<GetAnalysisResponses, GetAnalysisErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-lc_session',
+            type: 'apiKey'
+        }],
+    url: '/api/analysis',
     ...options
 });
 

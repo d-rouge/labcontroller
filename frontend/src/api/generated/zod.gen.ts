@@ -293,6 +293,110 @@ export const zBotTradePage = z.object({
     next: z.int().gte(1).optional()
 });
 
+/**
+ * Sums of the results of the counted bots.
+ */
+export const zPortfolioTotals = z.object({
+    countedBots: z.int().gte(0),
+    neverStartedBots: z.int().gte(0),
+    unreadableBots: z.int().gte(0),
+    capitalUsd: zAmount,
+    balanceUsd: zAmount,
+    equityUsd: zAmount,
+    realizedPnlUsd: zAmount,
+    unrealizedPnlUsd: zAmount,
+    feesUsd: zAmount,
+    fundingUsd: zAmount,
+    closedTrades: z.int().gte(0),
+    winningTrades: z.int().gte(0),
+    fundingPending: z.boolean(),
+    openPositions: z.int().gte(0),
+    positionsValueUsd: zAmount
+});
+
+export const zPortfolioBot = z.object({
+    name: z.string(),
+    market: z.string(),
+    capitalUsd: zAmount,
+    run: zBotRun,
+    results: zBotResults.optional(),
+    positionValueUsd: zAmount.optional()
+});
+
+export const zPortfolioGroup = z.object({
+    mode: zBotMode,
+    totals: zPortfolioTotals,
+    bots: z.array(zPortfolioBot)
+});
+
+export const zPortfolio = z.object({
+    groups: z.array(zPortfolioGroup)
+});
+
+export const zAnalysisPeriod = z.enum([
+    '7d',
+    '30d',
+    '90d',
+    '365d',
+    'all'
+]).default('30d');
+
+/**
+ * Results are net of fees and funding. Averages are rounded to the cent and absent when there is nothing to average.
+ */
+export const zAnalysisSummary = z.object({
+    closedTrades: z.int().gte(0),
+    winningTrades: z.int().gte(0),
+    losingTrades: z.int().gte(0),
+    netUsd: zAmount,
+    profitUsd: zAmount,
+    lossUsd: zAmount,
+    feesUsd: zAmount,
+    fundingUsd: zAmount,
+    maxDrawdownUsd: zAmount,
+    averageUsd: zAmount.optional(),
+    averageWinUsd: zAmount.optional(),
+    averageLossUsd: zAmount.optional(),
+    bestUsd: zAmount.optional(),
+    worstUsd: zAmount.optional(),
+    profitFactor: z.number().gte(0).optional()
+});
+
+export const zAnalysisDay = z.object({
+    day: z.iso.date(),
+    closedTrades: z.int().gte(0),
+    netUsd: zAmount,
+    cumulativeUsd: zAmount
+});
+
+export const zAnalysisSlice = z.object({
+    key: z.string(),
+    label: z.string(),
+    closedTrades: z.int().gte(0),
+    winningTrades: z.int().gte(0),
+    netUsd: zAmount
+});
+
+/**
+ * Best result first.
+ */
+export const zAnalysisSlices = z.array(zAnalysisSlice);
+
+export const zAnalysis = z.object({
+    mode: zBotMode,
+    period: zAnalysisPeriod,
+    from: z.iso.date().optional(),
+    to: z.iso.date(),
+    countedBots: z.int().gte(0),
+    unreadableBots: z.int().gte(0),
+    summary: zAnalysisSummary,
+    days: z.array(zAnalysisDay),
+    byBot: zAnalysisSlices,
+    byMarket: zAnalysisSlices,
+    byDirection: zAnalysisSlices,
+    byExitReason: zAnalysisSlices
+});
+
 export const zMarket = z.object({
     market: z.string(),
     maxLeverage: z.int().gte(1)
@@ -483,6 +587,22 @@ export const zGetBotTradeResponse = zBotTrade;
  * Markets of the venue.
  */
 export const zListMarketsResponse = zMarketList;
+
+/**
+ * One group for each mode that has bots.
+ */
+export const zGetPortfolioResponse = zPortfolio;
+
+export const zGetAnalysisQuery = z.object({
+    mode: zBotMode,
+    period: zAnalysisPeriod.optional(),
+    botId: zResourceId.optional()
+});
+
+/**
+ * The analysis.
+ */
+export const zGetAnalysisResponse = zAnalysis;
 
 export const zListAccountsQuery = z.object({
     limit: z.int().gte(1).lte(100).optional().default(50),

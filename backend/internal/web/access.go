@@ -37,6 +37,8 @@ var permissions = map[string]auth.Permission{
 	"ListBotTrades":      auth.ManageBots,
 	"GetBotTrade":        auth.ManageBots,
 	"ListMarkets":        auth.ManageBots,
+	"GetPortfolio":       auth.ViewPortfolio,
+	"GetAnalysis":        auth.ViewPortfolio,
 	"ListJournalEntries": auth.ManageJournal,
 	"CreateJournalEntry": auth.ManageJournal,
 	"GetJournalEntry":    auth.ManageJournal,

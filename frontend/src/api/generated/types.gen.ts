@@ -397,6 +397,149 @@ export type BotTradePage = {
     next?: number;
 };
 
+export type Portfolio = {
+    groups: Array<PortfolioGroup>;
+};
+
+export type PortfolioGroup = {
+    mode: BotMode;
+    totals: PortfolioTotals;
+    bots: Array<PortfolioBot>;
+};
+
+/**
+ * Sums of the results of the counted bots.
+ */
+export type PortfolioTotals = {
+    countedBots: number;
+    neverStartedBots: number;
+    /**
+     * Started bots whose saved results cannot be read. The totals miss them.
+     */
+    unreadableBots: number;
+    capitalUsd: Amount;
+    balanceUsd: Amount;
+    equityUsd: Amount;
+    realizedPnlUsd: Amount;
+    unrealizedPnlUsd: Amount;
+    feesUsd: Amount;
+    fundingUsd: Amount;
+    closedTrades: number;
+    winningTrades: number;
+    /**
+     * A funding payment of at least one bot may still be missing.
+     */
+    fundingPending: boolean;
+    openPositions: number;
+    /**
+     * Quantity by last price of the open positions, long and short added together.
+     */
+    positionsValueUsd: Amount;
+};
+
+export type PortfolioBot = {
+    name: string;
+    market: string;
+    /**
+     * Capital the bot was started with, or the configured one if it never was.
+     */
+    capitalUsd: Amount;
+    run: BotRun;
+    results?: BotResults;
+    /**
+     * Quantity by last price of the open position.
+     */
+    positionValueUsd?: Amount;
+};
+
+export type AnalysisPeriod = '7d' | '30d' | '90d' | '365d' | 'all';
+
+export type Analysis = {
+    mode: BotMode;
+    period: AnalysisPeriod;
+    /**
+     * First day in UTC. Absent when the period is all.
+     */
+    from?: string;
+    /**
+     * Today, in UTC.
+     */
+    to: string;
+    countedBots: number;
+    /**
+     * Started bots whose saved trades cannot be read. The analysis misses them.
+     */
+    unreadableBots: number;
+    summary: AnalysisSummary;
+    /**
+     * Days with at least one closed trade, oldest first.
+     */
+    days: Array<AnalysisDay>;
+    byBot: AnalysisSlices;
+    byMarket: AnalysisSlices;
+    byDirection: AnalysisSlices;
+    byExitReason: AnalysisSlices;
+};
+
+/**
+ * Results are net of fees and funding. Averages are rounded to the cent and absent when there is nothing to average.
+ */
+export type AnalysisSummary = {
+    closedTrades: number;
+    winningTrades: number;
+    losingTrades: number;
+    netUsd: Amount;
+    /**
+     * Sum of the winning trades.
+     */
+    profitUsd: Amount;
+    /**
+     * Sum of the losing trades, zero or negative.
+     */
+    lossUsd: Amount;
+    feesUsd: Amount;
+    fundingUsd: Amount;
+    /**
+     * Largest fall of the cumulative result from its highest value in the period, zero or positive.
+     */
+    maxDrawdownUsd: Amount;
+    averageUsd?: Amount;
+    averageWinUsd?: Amount;
+    averageLossUsd?: Amount;
+    bestUsd?: Amount;
+    worstUsd?: Amount;
+    /**
+     * Winning sum divided by losing sum. Absent without losing trades.
+     */
+    profitFactor?: number;
+};
+
+export type AnalysisDay = {
+    day: string;
+    closedTrades: number;
+    netUsd: Amount;
+    /**
+     * Net result from the start of the period to the end of this day.
+     */
+    cumulativeUsd: Amount;
+};
+
+/**
+ * Best result first.
+ */
+export type AnalysisSlices = Array<AnalysisSlice>;
+
+export type AnalysisSlice = {
+    key: string;
+    /**
+     * Name of the bot. Equal to the key in the other lists.
+     */
+    label: string;
+    closedTrades: number;
+    winningTrades: number;
+    netUsd: Amount;
+};
+
 export type Market = {
     market: string;
     maxLeverage: number;
@@ -1369,6 +1512,122 @@ export type ListMarketsResponses = {
 };
 
 export type ListMarketsResponse = ListMarketsResponses[keyof ListMarketsResponses];
+
+export type GetPortfolioData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/portfolio';
+};
+
+export type GetPortfolioErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetPortfolioError = GetPortfolioErrors[keyof GetPortfolioErrors];
+
+export type GetPortfolioResponses = {
+    /**
+     * One group for each mode that has bots.
+     */
+    200: Portfolio;
+};
+
+export type GetPortfolioResponse = GetPortfolioResponses[keyof GetPortfolioResponses];
+
+export type GetAnalysisData = {
+    body?: never;
+    path?: never;
+    query: {
+        mode: BotMode;
+        /**
+         * Days up to today, today included.
+         */
+        period?: AnalysisPeriod;
+        /**
+         * Only this bot.
+         */
+        botId?: ResourceId;
+    };
+    url: '/api/analysis';
+};
+
+export type GetAnalysisErrors = {
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    400: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    401: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    403: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    404: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    413: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    422: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    502: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    503: Problem;
+    /**
+     * Request failed. The code identifies the failure and requestId correlates it with server logs.
+     */
+    default: Problem;
+};
+
+export type GetAnalysisError = GetAnalysisErrors[keyof GetAnalysisErrors];
+
+export type GetAnalysisResponses = {
+    /**
+     * The analysis.
+     */
+    200: Analysis;
+};
+
+export type GetAnalysisResponse = GetAnalysisResponses[keyof GetAnalysisResponses];
 
 export type ListAccountsData = {
     body?: never;

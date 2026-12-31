@@ -53,12 +53,13 @@ const (
 	ManageBots Permission = iota + 1
 	ManageAccounts
 	ManageJournal
+	ViewPortfolio
 )
 
 // Can denies unknown roles and permissions.
 func (s Session) Can(permission Permission) bool {
 	switch permission {
-	case ManageBots, ManageJournal:
+	case ManageBots, ManageJournal, ViewPortfolio:
 		return s.Role == store.RoleUser || s.Role == store.RoleAdmin
 	case ManageAccounts:
 		return s.Role == store.RoleAdmin

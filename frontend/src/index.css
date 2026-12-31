@@ -17,6 +17,7 @@
   --border: #cdd7cb;
   --input: var(--border);
   --ring: #39684c;
+  --chart: #1c7c4c;
   --radius: 0.75rem;
   --panel: #0e221a;
   --panel-foreground: #f5f8ee;
@@ -40,6 +41,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart: var(--chart);
   --color-panel: var(--panel);
   --color-panel-foreground: var(--panel-foreground);
   --color-panel-muted: var(--panel-muted);

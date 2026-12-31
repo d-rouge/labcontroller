@@ -63,7 +63,10 @@ function BotDetail({ scope, bot, before }: { scope: string; bot: Bot; before?: n
           ["Leva", `${formatNumber(risk.leverage)}×`],
         ]} />
       </div>
-      <Link to="/journal" search={{ botId: id }} className="mt-10 inline-block underline underline-offset-4">Note del journal su questo bot</Link>
+      <div className="mt-10 flex flex-wrap gap-x-6 gap-y-3">
+        <Link to="/analysis" search={{ mode: settings.mode, period: "all", botId: id }} className="underline underline-offset-4">Analisi di questo bot</Link>
+        <Link to="/journal" search={{ botId: id }} className="underline underline-offset-4">Note del journal su questo bot</Link>
+      </div>
     </>
   )
 }

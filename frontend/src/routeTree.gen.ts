@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from "./routes/__root"
 import { Route as IndexRouteImport } from "./routes/index"
 import { Route as ProtectedRouteImport } from "./routes/_protected"
 import { Route as LoginRouteImport } from "./routes/login"
+import { Route as ProtectedAnalysisRouteImport } from "./routes/_protected.analysis"
 import { Route as ProtectedDashboardRouteImport } from "./routes/_protected.dashboard"
+import { Route as ProtectedPortfolioRouteImport } from "./routes/_protected.portfolio"
 import { Route as ProtectedBotsIndexRouteImport } from "./routes/_protected.bots.index"
 import { Route as ProtectedBotsNewRouteImport } from "./routes/_protected.bots.new"
 import { Route as ProtectedJournalIndexRouteImport } from "./routes/_protected.journal.index"
@@ -37,9 +39,19 @@ const LoginRoute = LoginRouteImport.update({
   path: "/login",
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProtectedAnalysisRoute = ProtectedAnalysisRouteImport.update({
+  id: "/analysis",
+  path: "/analysis",
+  getParentRoute: () => ProtectedRoute,
+} as any)
 const ProtectedDashboardRoute = ProtectedDashboardRouteImport.update({
   id: "/dashboard",
   path: "/dashboard",
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedPortfolioRoute = ProtectedPortfolioRouteImport.update({
+  id: "/portfolio",
+  path: "/portfolio",
   getParentRoute: () => ProtectedRoute,
 } as any)
 const ProtectedBotsIndexRoute = ProtectedBotsIndexRouteImport.update({
@@ -94,7 +106,9 @@ const ProtectedBotsBotIdTradesTradeIdRoute =
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
   "/login": typeof LoginRoute
+  "/analysis": typeof ProtectedAnalysisRoute
   "/dashboard": typeof ProtectedDashboardRoute
+  "/portfolio": typeof ProtectedPortfolioRoute
   "/bots/new": typeof ProtectedBotsNewRoute
   "/journal/new": typeof ProtectedJournalNewRoute
   "/bots/": typeof ProtectedBotsIndexRoute
@@ -108,7 +122,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/login": typeof LoginRoute
+  "/analysis": typeof ProtectedAnalysisRoute
   "/dashboard": typeof ProtectedDashboardRoute
+  "/portfolio": typeof ProtectedPortfolioRoute
   "/bots/new": typeof ProtectedBotsNewRoute
   "/journal/new": typeof ProtectedJournalNewRoute
   "/bots": typeof ProtectedBotsIndexRoute
@@ -124,7 +140,9 @@ export interface FileRoutesById {
   "/": typeof IndexRoute
   "/_protected": typeof ProtectedRouteWithChildren
   "/login": typeof LoginRoute
+  "/_protected/analysis": typeof ProtectedAnalysisRoute
   "/_protected/dashboard": typeof ProtectedDashboardRoute
+  "/_protected/portfolio": typeof ProtectedPortfolioRoute
   "/_protected/bots/new": typeof ProtectedBotsNewRoute
   "/_protected/journal/new": typeof ProtectedJournalNewRoute
   "/_protected/bots/": typeof ProtectedBotsIndexRoute
@@ -140,7 +158,9 @@ export interface FileRouteTypes {
   fullPaths:
     | "/"
     | "/login"
+    | "/analysis"
     | "/dashboard"
+    | "/portfolio"
     | "/bots/new"
     | "/journal/new"
     | "/bots/"
@@ -154,7 +174,9 @@ export interface FileRouteTypes {
   to:
     | "/"
     | "/login"
+    | "/analysis"
     | "/dashboard"
+    | "/portfolio"
     | "/bots/new"
     | "/journal/new"
     | "/bots"
@@ -169,7 +191,9 @@ export interface FileRouteTypes {
     | "/"
     | "/_protected"
     | "/login"
+    | "/_protected/analysis"
     | "/_protected/dashboard"
+    | "/_protected/portfolio"
     | "/_protected/bots/new"
     | "/_protected/journal/new"
     | "/_protected/bots/"
@@ -210,11 +234,25 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    "/_protected/analysis": {
+      id: "/_protected/analysis"
+      path: "/analysis"
+      fullPath: "/analysis"
+      preLoaderRoute: typeof ProtectedAnalysisRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
     "/_protected/dashboard": {
       id: "/_protected/dashboard"
       path: "/dashboard"
       fullPath: "/dashboard"
       preLoaderRoute: typeof ProtectedDashboardRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    "/_protected/portfolio": {
+      id: "/_protected/portfolio"
+      path: "/portfolio"
+      fullPath: "/portfolio"
+      preLoaderRoute: typeof ProtectedPortfolioRouteImport
       parentRoute: typeof ProtectedRoute
     }
     "/_protected/bots/": {
@@ -284,7 +322,9 @@ declare module "@tanstack/react-router" {
 }
 
 interface ProtectedRouteChildren {
+  ProtectedAnalysisRoute: typeof ProtectedAnalysisRoute
   ProtectedDashboardRoute: typeof ProtectedDashboardRoute
+  ProtectedPortfolioRoute: typeof ProtectedPortfolioRoute
   ProtectedBotsNewRoute: typeof ProtectedBotsNewRoute
   ProtectedJournalNewRoute: typeof ProtectedJournalNewRoute
   ProtectedBotsIndexRoute: typeof ProtectedBotsIndexRoute
@@ -297,7 +337,9 @@ interface ProtectedRouteChildren {
 }
 
 const ProtectedRouteChildren: ProtectedRouteChildren = {
+  ProtectedAnalysisRoute: ProtectedAnalysisRoute,
   ProtectedDashboardRoute: ProtectedDashboardRoute,
+  ProtectedPortfolioRoute: ProtectedPortfolioRoute,
   ProtectedBotsNewRoute: ProtectedBotsNewRoute,
   ProtectedJournalNewRoute: ProtectedJournalNewRoute,
   ProtectedBotsIndexRoute: ProtectedBotsIndexRoute,

@@ -394,6 +394,63 @@ paths:
         '502': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
+  /api/portfolio:
+    get:
+      operationId: getPortfolio
+      summary: Read capital, positions and results of all the bots owned by the signed-in account
+      description: |
+        Amounts of different modes are never added together. Each group covers every bot of its mode, without pages, and its
+        totals are the exact sums of the results listed in it. Bots that were never started have no results, so they are listed
+        but not counted. The same holds for a bot whose saved results cannot be read. When the bot controller does not answer,
+        the request fails: it never returns a partial sum.
+      responses:
+        '200':
+          description: One group for each mode that has bots.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Portfolio'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/analysis:
+    get:
+      operationId: getAnalysis
+      summary: Analyse the closed trades of the bots owned by the signed-in account
+      description: |
+        Covers one mode at a time. A trade counts on the day it was closed, in UTC. Open trades are left out. Fails with 422 and
+        the code analysis_too_large when the period holds too many trades to read at once.
+      parameters:
+        - name: mode
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/BotMode'}
+        - name: period
+          in: query
+          description: Days up to today, today included.
+          schema: {$ref: '#/components/schemas/AnalysisPeriod'}
+        - name: botId
+          in: query
+          description: Only this bot.
+          schema: {$ref: '#/components/schemas/ResourceId'}
+      responses:
+        '200':
+          description: The analysis.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Analysis'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
   /api/accounts:
     get:
       operationId: listAccounts
@@ -1088,6 +1145,139 @@ components:
           maxItems: 100
           items: {$ref: '#/components/schemas/BotTrade'}
         next: {type: integer, minimum: 1, description: Pass as before to read older trades. Absent on the last page.}
+    Portfolio:
+      type: object
+      additionalProperties: false
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          items: {$ref: '#/components/schemas/PortfolioGroup'}
+    PortfolioGroup:
+      type: object
+      additionalProperties: false
+      required: [mode, totals, bots]
+      properties:
+        mode: {$ref: '#/components/schemas/BotMode'}
+        totals: {$ref: '#/components/schemas/PortfolioTotals'}
+        bots:
+          type: array
+          items: {$ref: '#/components/schemas/PortfolioBot'}
+    PortfolioTotals:
+      type: object
+      additionalProperties: false
+      required:
+        - countedBots
+        - neverStartedBots
+        - unreadableBots
+        - capitalUsd
+        - balanceUsd
+        - equityUsd
+        - realizedPnlUsd
+        - unrealizedPnlUsd
+        - feesUsd
+        - fundingUsd
+        - closedTrades
+        - winningTrades
+        - fundingPending
+        - openPositions
+        - positionsValueUsd
+      description: Sums of the results of the counted bots.
+      properties:
+        countedBots: {type: integer, minimum: 0}
+        neverStartedBots: {type: integer, minimum: 0}
+        unreadableBots: {type: integer, minimum: 0, description: Started bots whose saved results cannot be read. The totals miss them.}
+        capitalUsd: {$ref: '#/components/schemas/Amount'}
+        balanceUsd: {$ref: '#/components/schemas/Amount'}
+        equityUsd: {$ref: '#/components/schemas/Amount'}
+        realizedPnlUsd: {$ref: '#/components/schemas/Amount'}
+        unrealizedPnlUsd: {$ref: '#/components/schemas/Amount'}
+        feesUsd: {$ref: '#/components/schemas/Amount'}
+        fundingUsd: {$ref: '#/components/schemas/Amount'}
+        closedTrades: {type: integer, minimum: 0}
+        winningTrades: {type: integer, minimum: 0}
+        fundingPending: {type: boolean, description: A funding payment of at least one bot may still be missing.}
+        openPositions: {type: integer, minimum: 0}
+        positionsValueUsd: {allOf: [{$ref: '#/components/schemas/Amount'}], description: 'Quantity by last price of the open positions, long and short added together.'}
+    PortfolioBot:
+      type: object
+      additionalProperties: false
+      required: [name, market, capitalUsd, run]
+      properties:
+        name: {type: string}
+        market: {type: string}
+        capitalUsd: {allOf: [{$ref: '#/components/schemas/Amount'}], description: 'Capital the bot was started with, or the configured one if it never was.'}
+        run: {$ref: '#/components/schemas/BotRun'}
+        results: {$ref: '#/components/schemas/BotResults'}
+        positionValueUsd: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Quantity by last price of the open position.}
+    AnalysisPeriod:
+      type: string
+      enum: [7d, 30d, 90d, 365d, all]
+      default: 30d
+    Analysis:
+      type: object
+      additionalProperties: false
+      required: [mode, period, to, countedBots, unreadableBots, summary, days, byBot, byMarket, byDirection, byExitReason]
+      properties:
+        mode: {$ref: '#/components/schemas/BotMode'}
+        period: {$ref: '#/components/schemas/AnalysisPeriod'}
+        from: {type: string, format: date, description: First day in UTC. Absent when the period is all.}
+        to: {type: string, format: date, description: 'Today, in UTC.'}
+        countedBots: {type: integer, minimum: 0}
+        unreadableBots: {type: integer, minimum: 0, description: Started bots whose saved trades cannot be read. The analysis misses them.}
+        summary: {$ref: '#/components/schemas/AnalysisSummary'}
+        days:
+          type: array
+          description: Days with at least one closed trade, oldest first.
+          items: {$ref: '#/components/schemas/AnalysisDay'}
+        byBot: {$ref: '#/components/schemas/AnalysisSlices'}
+        byMarket: {$ref: '#/components/schemas/AnalysisSlices'}
+        byDirection: {$ref: '#/components/schemas/AnalysisSlices'}
+        byExitReason: {$ref: '#/components/schemas/AnalysisSlices'}
+    AnalysisSummary:
+      type: object
+      additionalProperties: false
+      required: [closedTrades, winningTrades, losingTrades, netUsd, profitUsd, lossUsd, feesUsd, fundingUsd, maxDrawdownUsd]
+      description: Results are net of fees and funding. Averages are rounded to the cent and absent when there is nothing to average.
+      properties:
+        closedTrades: {type: integer, minimum: 0}
+        winningTrades: {type: integer, minimum: 0}
+        losingTrades: {type: integer, minimum: 0}
+        netUsd: {$ref: '#/components/schemas/Amount'}
+        profitUsd: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Sum of the winning trades.}
+        lossUsd: {allOf: [{$ref: '#/components/schemas/Amount'}], description: 'Sum of the losing trades, zero or negative.'}
+        feesUsd: {$ref: '#/components/schemas/Amount'}
+        fundingUsd: {$ref: '#/components/schemas/Amount'}
+        maxDrawdownUsd: {allOf: [{$ref: '#/components/schemas/Amount'}], description: 'Largest fall of the cumulative result from its highest value in the period, zero or positive.'}
+        averageUsd: {$ref: '#/components/schemas/Amount'}
+        averageWinUsd: {$ref: '#/components/schemas/Amount'}
+        averageLossUsd: {$ref: '#/components/schemas/Amount'}
+        bestUsd: {$ref: '#/components/schemas/Amount'}
+        worstUsd: {$ref: '#/components/schemas/Amount'}
+        profitFactor: {type: number, format: double, minimum: 0, description: Winning sum divided by losing sum. Absent without losing trades.}
+    AnalysisDay:
+      type: object
+      additionalProperties: false
+      required: [day, closedTrades, netUsd, cumulativeUsd]
+      properties:
+        day: {type: string, format: date}
+        closedTrades: {type: integer, minimum: 0}
+        netUsd: {$ref: '#/components/schemas/Amount'}
+        cumulativeUsd: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Net result from the start of the period to the end of this day.}
+    AnalysisSlices:
+      type: array
+      description: Best result first.
+      items: {$ref: '#/components/schemas/AnalysisSlice'}
+    AnalysisSlice:
+      type: object
+      additionalProperties: false
+      required: [key, label, closedTrades, winningTrades, netUsd]
+      properties:
+        key: {type: string}
+        label: {type: string, description: Name of the bot. Equal to the key in the other lists.}
+        closedTrades: {type: integer, minimum: 0}
+        winningTrades: {type: integer, minimum: 0}
+        netUsd: {$ref: '#/components/schemas/Amount'}
     Market:
       type: object
       additionalProperties: false

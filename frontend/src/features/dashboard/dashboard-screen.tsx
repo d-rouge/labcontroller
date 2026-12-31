@@ -1,9 +1,11 @@
 import { Link, linkOptions } from "@tanstack/react-router"
-import { Bot, NotebookPen } from "lucide-react"
+import { Bot, ChartLine, NotebookPen, Wallet } from "lucide-react"
 import { Card, CardDescription, CardHeader } from "@/components/ui/card"
 
 const modules = linkOptions([
   { to: "/bots", title: "Bot", description: "Crea i tuoi bot e scegline mercato, strategia e limiti di rischio.", icon: Bot },
+  { to: "/portfolio", title: "Portafoglio", description: "Vedi insieme capitale, posizioni e risultati di tutti i tuoi bot.", icon: Wallet },
+  { to: "/analysis", title: "Analisi", description: "Scopri quando, dove e perché le operazioni chiuse guadagnano o perdono.", icon: ChartLine },
   { to: "/journal", title: "Journal", description: "Annota idee, errori e decisioni, e ritrovali per giorno, etichetta o bot.", icon: NotebookPen },
 ])
 
