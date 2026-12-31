@@ -20,6 +20,10 @@ export async function signIn(page: Page, username = "operator") {
 }
 
 export async function checkAccessibility(page: Page) {
+  // A control that fades from disabled to enabled has too little contrast until the transition ends.
+  await page.evaluate(() => Promise.allSettled(
+    document.getAnimations().filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished),
+  ))
   const result = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze()
