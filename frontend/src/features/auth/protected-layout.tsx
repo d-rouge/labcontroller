@@ -5,6 +5,7 @@ import { LogOut } from "lucide-react"
 import { endSession, isExpired } from "@/api/http"
 import { Brand } from "@/components/brand"
 import { Button } from "@/components/ui/button"
+import { MainNav } from "@/features/navigation/main-nav"
 import { purgePrivateData, sessionQuery } from "./session"
 import { SessionError, SessionLoading } from "./session-status"
 
@@ -116,8 +117,9 @@ export function ProtectedLayout({ scope }: { scope: string }) {
   return (
     <div data-private>
       <header className="border-b border-border bg-card">
-        <div className="mx-auto flex min-h-17 max-w-6xl items-center justify-between gap-4 px-6 md:px-10">
+        <div className="mx-auto flex min-h-17 max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-1 px-6 py-3 md:px-10">
           <Brand />
+          <MainNav />
           <Button type="button" variant="outline" className="h-10 px-3" onClick={() => void logout()}>
             <LogOut aria-hidden="true" />
             Esci

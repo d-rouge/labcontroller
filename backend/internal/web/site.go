@@ -9,9 +9,22 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"time"
 )
+
+// browserSections are the areas of the SPA whose paths, at any depth, load the application.
+var browserSections = []string{"/dashboard", "/bots"}
+
+func browserRoute(target string) bool {
+	if path.Clean(target) != target {
+		return false
+	}
+	return target == "/" || target == "/login" || slices.ContainsFunc(browserSections, func(section string) bool {
+		return target == section || strings.HasPrefix(target, section+"/")
+	})
+}
 
 func Site(api http.Handler, spaDir string) (http.Handler, error) {
 	var assets http.Handler
@@ -46,7 +59,7 @@ func Site(api http.Handler, spaDir string) (http.Handler, error) {
 		case strings.HasPrefix(r.URL.Path, "/assets/") && path.Clean(r.URL.Path) == r.URL.Path &&
 			!strings.Contains(strings.TrimPrefix(r.URL.Path, "/assets/"), "/"):
 			assets.ServeHTTP(w, r)
-		case r.URL.Path == "/" || r.URL.Path == "/login" || r.URL.Path == "/dashboard":
+		case browserRoute(r.URL.Path):
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			// ServeContent handles HEAD and checks writes through the net/http writer.

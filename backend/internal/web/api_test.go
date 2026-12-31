@@ -113,3 +113,14 @@ func FuzzRequestJSON(f *testing.F) {
 		}
 	})
 }
+
+func TestBrowserRoute(t *testing.T) {
+	for target, want := range map[string]bool{
+		"/": true, "/login": true, "/dashboard": true, "/bots": true, "/bots/new": true, "/bots/an-id": true,
+		"/botsy": false, "/login/other": false, "/bots/": false, "/bots/../etc": false, "/robots.txt": false,
+	} {
+		if got := browserRoute(target); got != want {
+			t.Errorf("browserRoute(%q) = %v, want %v", target, got, want)
+		}
+	}
+}
