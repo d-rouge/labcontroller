@@ -1787,6 +1787,8 @@ components:
         period: {$ref: '#/components/schemas/AnalysisPeriod'}
         botId: {$ref: '#/components/schemas/ResourceId'}
         botName: {type: string}
+        backtestId: {$ref: '#/components/schemas/ResourceId'}
+        backtestName: {type: string}
         entryId: {$ref: '#/components/schemas/ResourceId'}
         entryTitle: {type: string}
         text: {type: string}
@@ -1795,7 +1797,7 @@ components:
         to: {type: string, format: date}
     AssistantSourceKind:
       type: string
-      enum: [portfolio, analysis, bots, trades, journal, journalEntry]
+      enum: [portfolio, analysis, bots, trades, backtests, backtestTrades, journal, journalEntry]
     Problem:
       type: object
       additionalProperties: false

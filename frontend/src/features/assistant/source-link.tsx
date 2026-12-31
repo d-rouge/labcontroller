@@ -6,7 +6,7 @@ type LinkProps = { className?: string; "aria-label"?: string; children: ReactNod
 
 /** Opens the page that shows the data of a source, with the same filters. */
 export function SourceLink({ source, ...props }: { source: AssistantSource } & LinkProps) {
-  const { kind, mode, period, botId, entryId, text, tag, from, to } = source
+  const { kind, mode, period, botId, entryId, backtestId, text, tag, from, to } = source
   switch (kind) {
     case "portfolio":
       return <Link to="/portfolio" {...props} />
@@ -14,6 +14,11 @@ export function SourceLink({ source, ...props }: { source: AssistantSource } & L
       return <Link to="/analysis" search={{ mode, period, botId }} {...props} />
     case "trades":
       if (botId) return <Link to="/bots/$botId" params={{ botId }} {...props} />
+      break
+    case "backtests":
+      return <Link to="/backtests" {...props} />
+    case "backtestTrades":
+      if (backtestId) return <Link to="/backtests/$backtestId" params={{ backtestId }} {...props} />
       break
     case "journal":
       return <Link to="/journal" search={{ text, tag, botId, from, to }} {...props} />

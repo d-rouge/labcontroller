@@ -572,6 +572,8 @@ export const zAssistantSourceKind = z.enum([
     'analysis',
     'bots',
     'trades',
+    'backtests',
+    'backtestTrades',
     'journal',
     'journalEntry'
 ]);
@@ -587,6 +589,8 @@ export const zAssistantSource = z.object({
     period: zAnalysisPeriod.optional(),
     botId: zResourceId.optional(),
     botName: z.string().optional(),
+    backtestId: zResourceId.optional(),
+    backtestName: z.string().optional(),
     entryId: zResourceId.optional(),
     entryTitle: z.string().optional(),
     text: z.string().optional(),

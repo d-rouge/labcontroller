@@ -813,6 +813,8 @@ export type AssistantSource = {
     period?: AnalysisPeriod;
     botId?: ResourceId;
     botName?: string;
+    backtestId?: ResourceId;
+    backtestName?: string;
     entryId?: ResourceId;
     entryTitle?: string;
     text?: string;
@@ -821,7 +823,7 @@ export type AssistantSource = {
     to?: string;
 };
 
-export type AssistantSourceKind = 'portfolio' | 'analysis' | 'bots' | 'trades' | 'journal' | 'journalEntry';
+export type AssistantSourceKind = 'portfolio' | 'analysis' | 'bots' | 'trades' | 'backtests' | 'backtestTrades' | 'journal' | 'journalEntry';
 
 export type Problem = {
     type: string;
