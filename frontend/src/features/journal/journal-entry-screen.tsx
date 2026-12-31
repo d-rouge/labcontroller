@@ -22,7 +22,7 @@ export function JournalEntryScreen({ scope, entryId }: { scope: string; entryId:
   )
 }
 
-function Entry({ scope, entry: { id, day, title, text, tags, bot } }: { scope: string; entry: JournalEntry }) {
+function Entry({ scope, entry: { id, day, title, text, tags, bot, tradeId } }: { scope: string; entry: JournalEntry }) {
   return (
     <>
       <PageHeading title={title}>
@@ -34,6 +34,7 @@ function Entry({ scope, entry: { id, day, title, text, tags, bot } }: { scope: s
       <p className="mt-3 mb-5 text-muted-foreground wrap-anywhere">
         <time dateTime={day}>{formatDay(day)}</time>
         {bot && <> · Bot <Link to="/bots/$botId" params={{ botId: bot.id }} className="text-foreground underline underline-offset-4">{bot.name}</Link></>}
+        {bot && tradeId && <> · <Link to="/bots/$botId/trades/$tradeId" params={{ botId: bot.id, tradeId }} className="text-foreground underline underline-offset-4">Apri l’operazione</Link></>}
       </p>
       <TagLinks tags={tags} />
       {text
