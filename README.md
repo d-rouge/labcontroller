@@ -16,7 +16,7 @@ LabController is the control plane for the trading system. Sign in with a userna
 
 An account has one of two roles. A `user` manages only their own bots. An `admin` does the same and also manages accounts, without access to other accounts' bots. The server takes the owner from the session and never from the request. Operations without a declared permission are denied.
 
-Bots are saved configurations for paper trading with the EMA/ATR strategy. Each one carries the limits its owner chose: risk per trade, maximum daily loss, maximum drawdown, trades per day and leverage. Nothing starts bots yet. Each update must carry the revision it is based on, and an outdated one returns `409`. The dashboard does not have screens for bots or accounts yet.
+Bots are saved configurations for paper trading with the EMA/ATR strategy. Each one carries the limits its owner chose: risk per trade, maximum daily loss, maximum drawdown, trades per day and leverage. Users list, create and edit their bots from the Bot page. Nothing starts bots yet. Each update must carry the revision it is based on, and an outdated one returns `409`. There are no screens for accounts yet.
 
 The server checks access before invoking the route handler. The [OpenAPI contract](api/openapi.yaml) applies session-cookie security by default and sets `security: []` on login. New API operations inherit that protection and must also check permissions for their action and resource. API errors use `application/problem+json`. The SPA routes `/login` and `/dashboard` serve a generic HTML shell. The dashboard renders after the server verifies the session.
 
